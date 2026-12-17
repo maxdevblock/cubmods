@@ -12,8 +12,8 @@ authors:
   - given-names: Massimo
     # Cognome dell'autore
     family-names: Pierini
-    # Facoltativo: togli il cancelletto e metti il tuo ORCID, se ne hai uno
-    # orcid: "https://orcid.org/0000-0000-0000-0000"
+    # Identificativo ORCID dell'autore
+    orcid: "https://orcid.org/0000-0003-0439-3756"
 # Descrizione breve, ripresa da Zenodo nella scheda del DOI
 abstract: >-
   First Python implementation of statistical methods for the class of
@@ -27,7 +27,7 @@ keywords:
   - Likert scale
   - statistics
 # Licenza (deve coincidere con il file LICENSE del repository)
-license: MIT
+license: Apache-2.0
 # Indirizzo del codice sorgente
 repository-code: "https://github.com/maxdevblock/cubmods"
 # Indirizzo della documentazione
