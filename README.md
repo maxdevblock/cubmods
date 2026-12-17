@@ -1,4 +1,6 @@
 # cubmods
+[![DOI](https://zenodo.org/badge/github/741116425.svg)](https://doi.org/10.5281/zenodo.25348963)
+
 Statistical package: CUB models for ordinal responses.
 
 This package is a _first Python implementation_ of statistical methods for the models of the class CUB, proposed by Professor Domenico Piccolo, 2003.
