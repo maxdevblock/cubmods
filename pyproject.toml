@@ -1,50 +1,96 @@
+# Sistema usato per costruire il pacchetto (wheel e sdist)
 [build-system]
+# Pacchetto da installare per poter fare la build
 requires = ["hatchling"]
+# Modulo di hatchling che esegue la build
 build-backend = "hatchling.build"
 
+# Metadati del pacchetto, quelli che compaiono su PyPI
 [project]
+# Nome del pacchetto su PyPI (pip install cubmods)
 name = "cubmods"
+# Versione dinamica disattivata: la versione è scritta qui sotto
 #dynamic = ["version"]
-version = "0.0.3"
+# Versione della prossima release (era 0.0.3)
+version = "0.0.4"
+# Descrizione di una riga mostrata nei risultati di ricerca di PyPI
 description = 'CUB models for ordinal responses.'
+# File usato come pagina descrittiva su PyPI
 readme = "README.md"
+# Versione minima di Python richiesta
 requires-python = ">=3.8"
-license = "MIT"
-keywords = ["CUB", "ordinal responses", "statistics"]
+# Licenza come identificatore SPDX: deve coincidere con il file LICENSE (era "MIT")
+license = "Apache-2.0"
+# Parole chiave per la ricerca su PyPI
+keywords = [
+  "CUB", "ordinal responses", "statistics",              # parole chiave già presenti
+  "ordinal data", "Likert scale", "rating data",          # termini che usano gli utenti quando cercano
+  "survey analysis", "questionnaire", "mixture models",   # contesti d'uso tipici
+]
+# Elenco degli autori
 authors = [
+  # Nome ed email dell'autore
   { name = "Massimo Pierini", email = "cub@maxpierini.it" },
 ]
+# Classificatori standard di PyPI: servono ai filtri di ricerca
 classifiers = [
+  # Stato di sviluppo del pacchetto
   "Development Status :: 4 - Beta",
+  # Pubblico a cui si rivolge: ricercatori
+  "Intended Audience :: Science/Research",
+  # Categoria tematica su PyPI
+  "Topic :: Scientific/Engineering :: Mathematics",
+  # Linguaggio di programmazione
   "Programming Language :: Python",
+  # Versioni di Python supportate
   "Programming Language :: Python :: 3.8",
   "Programming Language :: Python :: 3.9",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
+  # Aggiunta: il README dice già che è testato fino alla 3.13
+  "Programming Language :: Python :: 3.13",
+  # Implementazioni di Python non dichiarate (righe disattivate)
   #"Programming Language :: Python :: Implementation :: CPython",
   #"Programming Language :: Python :: Implementation :: PyPy",
 ]
+# Librerie installate automaticamente insieme a cubmods
 dependencies = [
+    # Calcolo numerico, tabelle dati, statistica, modelli, grafici
     "numpy", "pandas", "scipy", "statsmodels", "matplotlib"
 ]
 
+# Link mostrati nella colonna sinistra della pagina PyPI
 [project.urls]
-Documentation = "https://github.com/maxdevblock/cubmods"
+# Documentazione su Read the Docs (prima puntava a GitHub)
+Documentation = "https://cubmods.readthedocs.io/"
+# Pagina delle segnalazioni di problemi
 Issues = "https://github.com/maxdevblock/cubmods/issues"
+# Codice sorgente
 Source = "https://github.com/maxdevblock/cubmods"
 
+# Lettura della versione da file, disattivata
 #[tool.hatch.version]
 #path = "src/pyospackage/__about__.py"
 
+# Configurazione di bumpver, lo strumento che aggiorna il numero di versione
 [tool.bumpver]
-current_version = "0.0.1"
+# Versione attuale: allineata a quella del progetto (era rimasta a 0.0.1)
+current_version = "0.0.4"
+# Formato del numero di versione
 version_pattern = "MAJOR.MINOR.PATCH"
+# Messaggio del commit creato da bumpver
 commit_message  = "Bump version {old_version} -> {new_version}"
+# Crea il commit automaticamente
 commit          = true
+# Crea il tag automaticamente
 tag             = true
+# Non fa il push automaticamente
 push            = false
 
+# File e testi in cui bumpver sostituisce il numero di versione
 [tool.bumpver.file_patterns]
+# Nel pyproject.toml: la versione di bumpver e quella del progetto
 "pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"']
+# Nel pacchetto: la variabile __version__
 "cubmods/__init__.py" = ["{version}"]
