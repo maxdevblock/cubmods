@@ -1,0 +1,34 @@
+# Versione dello standard Citation File Format usata in questo file
+cff-version: 1.2.0
+# Frase che GitHub mostra sopra la citazione proposta
+message: "If you use cubmods in your research, please cite it as below."
+# Nome del software
+title: "cubmods: CUB models for ordinal responses in Python"
+# Tipo di opera citata
+type: software
+# Elenco degli autori
+authors:
+  # Primo (e unico) autore
+  - given-names: Massimo
+    # Cognome dell'autore
+    family-names: Pierini
+    # Facoltativo: togli il cancelletto e metti il tuo ORCID, se ne hai uno
+    # orcid: "https://orcid.org/0000-0000-0000-0000"
+# Descrizione breve, ripresa da Zenodo nella scheda del DOI
+abstract: >-
+  First Python implementation of statistical methods for the class of
+  CUB models (Piccolo, 2003) for ordinal responses: estimation with or
+  without covariates, random sample generation and basic graphical tools.
+# Parole chiave del record su Zenodo
+keywords:
+  - CUB models
+  - ordinal data
+  - rating data
+  - Likert scale
+  - statistics
+# Licenza (deve coincidere con il file LICENSE del repository)
+license: MIT
+# Indirizzo del codice sorgente
+repository-code: "https://github.com/maxdevblock/cubmods"
+# Indirizzo della documentazione
+url: "https://cubmods.readthedocs.io/"
