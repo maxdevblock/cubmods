@@ -11,10 +11,11 @@ Description:
 Example:
     import pandas as pd
     import matplotlib.pyplot as plt
-    from cubmods import cubsh
+    from cubmods import _cubsh2
 
     samp = pd.read_csv("ordinal.csv")
-    fit = cubsh.mle(samp.rv, m=7, sh=5s)
+    fit = _cubsh2.mle(samp.rv, m=7, sh1=1, sh2=7,
+        df=samp, formula="rv~0|0|0|0")
     print(fit.summary())
     fit.plot()
     plt.show()
@@ -48,7 +49,7 @@ List of TODOs:
 #import pickle
 import datetime as dt
 import numpy as np
-#import pandas as pd
+import pandas as pd
 from scipy.special import binom
 import scipy.stats as sps
 import matplotlib.pyplot as plt
@@ -117,21 +118,75 @@ def mean(m, sh1, sh2, pi1, pi2, pi3, xi):
     )
     return mi
 
-def var(m, pi1, pi2, pi3, xi):
-    """
-    variance of CUBSH2 model
-    """
-    pi, delta, _ = p123_to_pdz(pi1,pi2,pi3)
-    v = ((1-delta)**2)*cub.var(m, pi, xi)
-    return v
+def var(m, sh1, sh2, pi1, pi2, pi3, xi):
+    r"""Variance of a CUBSH2 model.
 
-def std(m, pi1, pi2, pi3, xi):
+    The model is a two-component mixture: the shelter component, with weight
+    :math:`\delta`, and the CUB component, with weight :math:`1-\delta`. By the
+    law of total variance
+
+    .. math::
+        \sigma^2_{c_1,c_2} = (1-\delta)\sigma^2 + \delta\zeta(1-\zeta)(c_1-c_2)^2
+        + \delta(1-\delta)(\mu_S-\mu)^2
+
+    where :math:`\mu` and :math:`\sigma^2` are the mean and variance of the CUB
+    component and :math:`\mu_S=\zeta c_1+(1-\zeta)c_2` is the mean of the shelter
+    component. Unlike the previous expression :math:`(1-\delta)^2\sigma^2`, the
+    variance can be larger than :math:`\sigma^2` (for instance with shelter
+    choices at the extremes of the scale).
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :return: the variance of the CUBSH2 model
+    :rtype: float
     """
-    standard deviation of CUBSH2 model
+    pi, delta, zeta = p123_to_pdz(pi1, pi2, pi3)   # parameters of the (pi, delta, zeta) form
+    mu = cub.mean(m, pi, xi)                       # mean of the CUB component
+    s2 = cub.var(m, pi, xi)                        # variance of the CUB component
+    mu_s = zeta*sh1 + (1-zeta)*sh2                 # mean of the shelter component
+    s2_s = zeta*(1-zeta)*(sh1-sh2)**2              # variance of the shelter component
+    v = ((1-delta)*s2                              # within-component variance (CUB part)
+        + delta*s2_s                               # within-component variance (shelter part)
+        + delta*(1-delta)*(mu_s-mu)**2)            # between-component variance
+    return v                                       # variance of the mixture
+
+def std(m, sh1, sh2, pi1, pi2, pi3, xi):
+    r"""Standard deviation of a CUBSH2 model.
+
+    Square root of :func:`var`; see its documentation for the formula.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :return: the standard deviation of the CUBSH2 model
+    :rtype: float
     """
-    s = np.sqrt(var(
-        m, pi1, pi2, pi3, xi))
-    return s
+    s = np.sqrt(var(                               # square root of the variance
+        m, sh1, sh2, pi1, pi2, pi3, xi))           # computed with the corrected formula
+    return s                                       # standard deviation
 
 #TODO: skew
 def skew(pi, xi):
@@ -243,18 +298,44 @@ def varcov(m, sh1, sh2, pi1, pi2, pi3, xi, n):
 
 def init_theta(f, m, sh1, sh2,
     verbose=False):
+    r"""Initial values of the EM algorithm for CUBSH2 models.
+
+    :math:`(\pi_1^{(0)}, \xi^{(0)})` are the preliminary estimators of a CUB model
+    (Iannario, 2012), :math:`\pi_3^{(0)}` and :math:`\pi_4^{(0)}` are the ML
+    estimators of a 2-CUSH model (floored at 0.01) and the Uniform weight is
+    :math:`\pi_2^{(0)}=1-\pi_1^{(0)}-\pi_3^{(0)}-\pi_4^{(0)}`.
+
+    Safeguard: :math:`\pi_2^{(0)}` can be negative, typically when a shelter
+    choice lies close to the mode of the CUB component (both the CUB and the
+    2-CUSH estimators absorb the same excess of responses) and a negative weight
+    makes the E-step meaningless. Hence :math:`\pi_2^{(0)}` is floored at 0.01 and
+    the four weights are rescaled to sum to one. When :math:`\pi_2^{(0)}\geq 0.01`
+    the initial values are unchanged.
+
+    :param f: absolute frequencies of the observed ordinal responses
+    :type f: array of int
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`
+    :type sh2: int
+    :param verbose: if True, print the initial values, defaults to False
+    :type verbose: bool, optional
+    :return: a tuple of :math:`(\pi_1^{(0)}, \pi_2^{(0)}, \pi_3^{(0)}, \xi^{(0)})`
+    :rtype: tuple of float
     """
-    Initialize parameters for EM
-    algorithm
-    """
-    pi1, xi = cub.init_theta(f, m)
-    fc1 = f[sh1-1]/f.sum()
-    fc2 = f[sh2-1]/f.sum()
-    d1 = (fc1*(m-1)+fc2-1)/(m-2)
-    pi3 = max([.01, d1])
-    d2 = (fc2*(m-1)+fc1-1)/(m-2)
-    pi4 = max([.01, d2])
-    pi2 = 1-pi1-pi3-pi4
+    pi1, xi = cub.init_theta(f, m)                 # preliminary CUB estimators
+    fc1 = f[sh1-1]/f.sum()                         # relative frequency at c1
+    fc2 = f[sh2-1]/f.sum()                         # relative frequency at c2
+    d1 = (fc1*(m-1)+fc2-1)/(m-2)                   # 2-CUSH estimator of the 1st shelter weight
+    pi3 = max([.01, d1])                           # floored at 0.01
+    d2 = (fc2*(m-1)+fc1-1)/(m-2)                   # 2-CUSH estimator of the 2nd shelter weight
+    pi4 = max([.01, d2])                           # floored at 0.01
+    pi2 = 1-pi1-pi3-pi4                            # remaining weight for the Uniform
+    w = np.array([pi1, max([.01, pi2]), pi3, pi4]) # safeguard: Uniform weight at least 0.01
+    w = w/w.sum()                                  # rescale the four weights to sum to one
+    pi1, pi2, pi3 = w[0], w[1], w[2]               # safeguarded initial weights
     if verbose:
         print("#########")
         print("init")
@@ -268,51 +349,138 @@ def init_theta(f, m, sh1, sh2,
 # RANDOM SAMPLE
 ###################################################################
 
-def draw(m, sh1, sh2, pi1, pi2, pi3, xi,
-    n, df, formula, seed=None):
+def check_shelters(m, sh1, sh2):
+    r"""Check the number of categories and the two shelter choices of a CUBSH2 model.
+
+    CUBSH2 models require :math:`m>5` (four free parameters for given shelter
+    choices) and two distinct shelter choices in :math:`\{1,\ldots,m\}`.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`
+    :type sh2: int
+    :raises InvalidCategoriesError: if :math:`m\leq 5`
+    :raises ValueError: if a shelter choice is outside :math:`[1,m]` or if :math:`c_1=c_2`
     """
-    generate random sample from CUBSH model
-    from pi1 and pi2
-    """
-    if m<= 5:
-        print("ERR: Number of ordered categories should be at least 5")
+    if m <= 5:                                     # identifiability needs m > 5
+        print("ERR: Number of ordered categories should be greater than 5")
         raise InvalidCategoriesError(m=m, model="cubsh2")
-    np.random.seed(seed)
-    theoric = pmf(m=m, sh1=sh1, sh2=sh2,
+    for sh in (sh1, sh2):                          # each shelter must be a valid category
+        if sh not in range(1, m+1):                # outside the support 1..m
+            raise ValueError(f"Shelter choice {sh} not in [1, {m}]")
+    if sh1 == sh2:                                 # two equal shelters give a CUBSH model
+        raise ValueError("c1=c2: use cubsh instead")
+
+def draw2(m, sh1, sh2, pi1, pi2, pi3, xi,
+    n, df=None, formula=None, seed=None):
+    r"""Draw a random sample from a CUBSH2 model, alternative parametrization.
+
+    The parametrization is :math:`(\pi_1, \pi_2, \pi_3, \xi)` with
+    :math:`\pi_4=1-\pi_1-\pi_2-\pi_3` (same convention as ``cubsh.draw2``).
+
+    :param m: number of ordinal categories, greater than 5
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`, different from :math:`c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :param n: number of ordinal responses to draw
+    :type n: int
+    :param df: original DataFrame; if None an empty DataFrame is used, defaults to None
+    :type df: DataFrame, optional
+    :param formula: the formula used; if None ``"ordinal~0|0|0|0"`` is used, defaults to None
+    :type formula: str, optional
+    :param seed: the seed to ensure reproducibility, defaults to None
+    :type seed: int, optional
+    :return: an instance of ``CUBsample`` with the drawn ordinal responses
+    """
+    check_shelters(m, sh1, sh2)                    # validate m and the shelter choices
+    if df is None:                                 # CUBsample needs a DataFrame
+        df = pd.DataFrame()                        # empty DataFrame for direct calls
+    if formula is None:                            # CUBsample needs a formula
+        formula = "ordinal~0|0|0|0"                # CUBSH2 formula without covariates
+    np.random.seed(seed)                           # reproducibility, as in the other modules
+    theoric = pmf(m=m, sh1=sh1, sh2=sh2,           # theoretical distribution
         pi1=pi1, pi2=pi2, pi3=pi3, xi=xi)
-    rv = np.random.choice(
-        choices(m=m),
-        size=n,
-        replace=True,
-        p=theoric
+    rv = np.random.choice(                         # draw the ordinal responses
+        choices(m=m),                              # support 1..m
+        size=n,                                    # sample size
+        replace=True,                              # independent draws
+        p=theoric                                  # CUBSH2 probabilities
         )
-    pi, delta, zeta = p123_to_pdz(
+    pi, delta, zeta = p123_to_pdz(                 # parameters of the (pi, delta, zeta) form
         pi1, pi2, pi3)
-    pars = np.array([pi1, pi2, pi3, xi,
+    pars = np.array([pi1, pi2, pi3, xi,            # assumed parameters, both forms
         pi, delta, zeta])
-    par_names = np.array([
+    par_names = np.array([                         # their names; * marks derived values
         "pi1", "pi2", "pi3", "xi",
         "*pi", "*delta", "*zeta"
     ])
-    f = freq(m=m, sample=rv)
-    diss = dissimilarity(f/n, theoric)
-    sample = CUBsample(
+    p_types = [                                    # component of each parameter
+        "Binomial",                                # pi1: weight of the shifted Binomial
+        "Uniform",                                 # pi2: weight of the Uniform
+        "1st Shelter",                             # pi3: weight of the first shelter
+        "Feeling",                                 # xi
+        "Uncertainty",                             # pi
+        "Shelter effects",                         # delta
+        "1st Shelter Choice",                      # zeta
+    ]
+    f = freq(m=m, sample=rv)                       # observed frequencies
+    diss = dissimilarity(f/n, theoric)             # dissimilarity sample vs model
+    sample = CUBsample(                            # sample object of the package
         model="CUBSH2", df=df, formula=formula,
         rv=rv, m=m, sh=[sh1, sh2],
         pars=pars, par_names=par_names,
+        p_types=p_types, seed=seed,                # p_types was missing: TypeError
         theoric=theoric, diss=diss
     )
-    return sample
+    return sample                                  # drawn sample
 
-#TODO: test draw2
-def draw2(m, sh1, sh2, pi, xi, delta, zeta, n, df, formula, seed=None):
+def draw(m, sh1, sh2, pi, xi, delta, zeta,
+    n, df=None, formula=None, seed=None):
+    r"""Draw a random sample from a CUBSH2 model, parametrization :math:`(\pi,\xi,\delta,\zeta)`.
+
+    Converts the parameters with :func:`pdz_to_p123` and calls :func:`draw2`
+    (same convention as ``cubsh.draw``, which is the function called by ``gem.draw``).
+
+    :param m: number of ordinal categories, greater than 5
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`, different from :math:`c_1`
+    :type sh2: int
+    :param pi: uncertainty parameter :math:`\pi`
+    :type pi: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :param delta: weight of the shelter component :math:`\delta`
+    :type delta: float
+    :param zeta: weight of the first shelter choice :math:`\zeta`
+    :type zeta: float
+    :param n: number of ordinal responses to draw
+    :type n: int
+    :param df: original DataFrame; if None an empty DataFrame is used, defaults to None
+    :type df: DataFrame, optional
+    :param formula: the formula used; if None ``"ordinal~0|0|0|0"`` is used, defaults to None
+    :type formula: str, optional
+    :param seed: the seed to ensure reproducibility, defaults to None
+    :type seed: int, optional
+    :return: an instance of ``CUBsample`` with the drawn ordinal responses
     """
-    generate random sample from CUBSH2 model
-    from pi, delta, and zeta
-    """
-    pi1, pi2, pi3 = pdz_to_p123(pi, delta, zeta)
-    sample = draw(m, sh1, sh2, pi1, pi2, pi3, xi, n, df, formula, seed=seed)
-    return sample
+    pi1, pi2, pi3 = pdz_to_p123(pi, delta, zeta)   # alternative parametrization
+    sample = draw2(m, sh1, sh2, pi1, pi2, pi3, xi, # draw with the alternative form
+        n, df=df, formula=formula, seed=seed)
+    return sample                                  # drawn sample
 
 ###################################################################
 # INFERENCE
@@ -323,16 +491,34 @@ def mle(sample, m, sh1, sh2,
     maxiter=1000, tol=1e-4,
     ass_pars=None
     ):
+    r"""Maximum likelihood estimation of a CUBSH2 model without covariates.
+
+    Estimates :math:`(\pi_1, \pi_2, \pi_3, \xi)` with the EM algorithm (closed-form
+    M-step) started from :func:`init_theta`, then derives :math:`(\pi, \delta, \zeta)`
+    and :math:`\pi_4` with their asymptotic standard errors (Rao's formula for
+    grouped data and delta method).
+
+    :param sample: array of observed ordinal responses
+    :type sample: array of int
+    :param m: number of ordinal categories, greater than 5
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`, different from :math:`c_1`
+    :type sh2: int
+    :param df: original DataFrame (stored in the result object)
+    :type df: DataFrame
+    :param formula: the formula used (stored in the result object)
+    :type formula: str
+    :param maxiter: maximum number of EM iterations, defaults to 1000
+    :type maxiter: int, optional
+    :param tol: tolerance on the absolute change of the log-likelihood, defaults to 1e-4
+    :type tol: float, optional
+    :param ass_pars: assumed parameters (dict with keys pi1, pi2, pi3, xi), defaults to None
+    :type ass_pars: dict, optional
+    :return: an instance of ``CUBresCUBSH2``
     """
-    Maximum likelihood estimation of parameters pi1, pi2, pi3, xi
-    with EM algorithm
-    """
-    if m<= 5:
-        print("ERR: Number of ordered categories should be at least 5")
-        raise InvalidCategoriesError(m=m, model="cubsh2")
-    if sh1 == sh2:
-        print("ERR: c1=c2, use cubsh instead")
-        raise Exception("Invalid shelter choices")
+    check_shelters(m, sh1, sh2)                    # validate m and the shelter choices
 
     start = dt.datetime.now()
     R = choices(m)
@@ -799,68 +985,41 @@ class CUBresCUBSH2(CUBres):
                     bbox_inches='tight')
         return fig, ax
 
-    #TODO: remove plot3d()
-    def plot3d(self, ax, ci=.95,
-        magnified=False):
-        pi = self.estimates[3]
-        xi = self.estimates[4]
-        de = self.estimates[5]
-        V = varcov_pxd(
-            self.m, self.sh, pi, xi,
-            de, self.n)
-        #print()
-        #print("VARCOV(pxd)")
-        #print(V)
-        #espxd = np.sqrt(
-        #            np.diag(V))
-        #print()
-        #print("ES(pxd)")
-        #print(espxd)
-        plot_ellipsoid(V=V,
-            E=(1-pi,1-xi,de), ax=ax,
-            zlabel=r"Shelter Choice $\delta$",
-            magnified=magnified, ci=ci
-        )
-
     def plot(self,
         ci=.95,
         saveas=None,
         confell=False,
         debug=False,
-        test3=False,
         figsize=(7, 15)
         ):
+        r"""Plot a CUBSH2 model fitted from a sample.
+
+        Three panels: observed and fitted distributions, estimate of
+        :math:`(1-\pi, 1-\xi)` in the parameter space with the nested CUB and
+        CUBSH estimates, and the same panel magnified. The option ``test3``,
+        which called the removed method ``plot3d``, is no longer available.
+
+        :param ci: level of the confidence ellipse, defaults to .95
+        :type ci: float, optional
+        :param saveas: if provided, name of the file to save the plot
+        :type saveas: str, optional
+        :param confell: if True, draw the confidence ellipse of :math:`(\pi,\xi)`, defaults to False
+        :type confell: bool, optional
+        :param debug: passed to ``plot_confell``, defaults to False
+        :type debug: bool, optional
+        :param figsize: size of the figure, defaults to (7, 15)
+        :type figsize: tuple of float, optional
+        :return: a tuple ``(fig, ax)``
         """
-        plot CUBSH model fitted from a sample
-        """
-        #TODO: remove test3d
-        fig, ax = plt.subplots(3, 1,
+        fig, ax = plt.subplots(3, 1,               # three stacked panels
             figsize=figsize,
             constrained_layout=True)
-        self.plot_ordinal(ax=ax[0])
-        if test3:
-            ax[1].remove()
-            ax[2].remove()
-            ax[1] = fig.add_subplot(3,1,2,
-                projection='3d')
-            ax[2] = fig.add_subplot(3,1,3,
-                projection='3d')
-            self.plot3d(ax=ax[1], ci=ci)
-            self.plot3d(ax=ax[2], ci=ci,
-                magnified=True)
-        else:
-            self.plot_confell(ci=ci, ax=ax[1],
-                confell=confell, debug=debug)
-            self.plot_confell(ci=ci, ax=ax[2],
-                confell=confell, debug=debug,
-                magnified=True)
-            #pi1 = self.estimates[0]
-            #pi2 = self.estimates[1]
-            # self.plot_confell(
-            #     ci=ci, ax=ax[2],
-            #     magnified=True, equal=False)
-            #plot_simplex([(pi1, pi2)], ax=ax[2])
-            #plt.subplots_adjust(hspace=.25)
-        if saveas is not None:
+        self.plot_ordinal(ax=ax[0])                # observed vs fitted distribution
+        self.plot_confell(ci=ci, ax=ax[1],         # parameter space
+            confell=confell, debug=debug)
+        self.plot_confell(ci=ci, ax=ax[2],         # parameter space, magnified
+            confell=confell, debug=debug,
+            magnified=True)
+        if saveas is not None:                     # optionally save the figure
             fig.savefig(saveas, bbox_inches='tight')
-        return fig, ax
+        return fig, ax                             # figure and axes

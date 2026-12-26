@@ -478,7 +478,7 @@ def formula_parser(formula,
     if formula.count("|") != comp-1:
         raise Exception(
         f"ERR: {model} is specified by  {comp} components")
-    regex += "\|".join(np.repeat(rag,comp))
+    regex += r"\|".join(np.repeat(rag,comp))  # raw string: "\|" is an invalid escape (SyntaxWarning in Python >= 3.12)
     regex += "$"
     #print(regex)
     if not re.match(regex, formula):

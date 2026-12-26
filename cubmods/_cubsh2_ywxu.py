@@ -57,6 +57,7 @@ from .general import (
     aic, bic,
     #lsat, 
     luni, dissimilarity,
+    InvalidCategoriesError,  # raised by draw() when m <= 5
     #lsatcov
 )
 #TODO: change to .cubsh2 when production
@@ -92,36 +93,67 @@ def pmfi(m, sh1, sh2, beta, gamma, omega,
 
 def draw(m, n, sh1, sh2, beta, gamma, omega, psi,
     Y, W, X, U, df, formula, seed=None):
+    r"""Draw a random sample from a CUBSH2 model with covariates.
+
+    Each response :math:`R_i` is drawn from its own CUBSH2 distribution, with
+    :math:`\pi_i`, :math:`\xi_i`, :math:`\delta_i` and :math:`\zeta_i` given by the
+    logistic links of the covariates ``Y``, ``W``, ``X`` and ``U``. All draws come
+    from a single ``numpy.random.Generator`` seeded with ``seed``: the previous
+    implementation reseeded the global generator with ``seed*i`` at each
+    observation, so that consecutive draws were not independent streams.
+
+    :param m: number of ordinal categories, greater than 5
+    :type m: int
+    :param n: number of ordinal responses (rows of the covariate matrices)
+    :type n: int
+    :param sh1: first shelter choice :math:`c_1`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2`, different from :math:`c_1`
+    :type sh2: int
+    :param beta: coefficients for the uncertainty parameter :math:`\pi` (intercept first)
+    :type beta: array of float
+    :param gamma: coefficients for the feeling parameter :math:`\xi` (intercept first)
+    :type gamma: array of float
+    :param omega: coefficients for the shelter weight :math:`\delta` (intercept first)
+    :type omega: array of float
+    :param psi: coefficients for the first shelter weight :math:`\zeta` (intercept first)
+    :type psi: array of float
+    :param Y: covariates for :math:`\pi`
+    :type Y: DataFrame
+    :param W: covariates for :math:`\xi`
+    :type W: DataFrame
+    :param X: covariates for :math:`\delta`
+    :type X: DataFrame
+    :param U: covariates for :math:`\zeta`
+    :type U: DataFrame
+    :param df: original DataFrame (the drawn sample is added as a column)
+    :type df: DataFrame
+    :param formula: the formula used
+    :type formula: str
+    :param seed: the seed to ensure reproducibility, defaults to None
+    :type seed: int, optional
+    :return: an instance of ``CUBsample`` with the drawn ordinal responses
     """
-    generate random sample from CUB model
-    """
-    #np.random.seed(seed)
-    #assert n == W.shape[0]
-    if seed == 0:
-        print("Seed cannot be zero. "
-        "Modified to 1.")
-        seed = 1
-    rv = np.repeat(np.nan, n)
-    theoric_i = pmfi(m=m, sh1=sh1, sh2=sh2,
+    if m <= 5:                                     # identifiability needs m > 5
+        print("ERR: Number of ordered categories should be greater than 5")
+        raise InvalidCategoriesError(m=m, model="cubsh2")
+    if sh1 == sh2:                                 # two equal shelters give a CUBSH model
+        raise ValueError("c1=c2: use cubsh_ywx instead")
+    rng = np.random.default_rng(seed)              # one generator for all the draws
+    theoric_i = pmfi(m=m, sh1=sh1, sh2=sh2,        # individual probabilities, n x m
         beta=beta, gamma=gamma, omega=omega, psi=psi,
         Y=Y, W=W, X=X, U=U)
-    #print("n", n)
-    for i in range(n):
-        if seed is not None:
-            np.random.seed(seed*i)
-        rv[i] = np.random.choice(
-            choices(m=m),
-            size=1,
-            replace=True,
-            p=theoric_i[i]
-        )
-    f = freq(m=m, sample=rv)
-    theoric = theoric_i.mean(axis=0)
-    diss = dissimilarity(f/n, theoric)
-    pars = np.concatenate((
+    cum = theoric_i.cumsum(axis=1)                 # individual cumulative probabilities
+    u = rng.random(n)                              # one uniform number per respondent
+    rv = 1 + (u[:, None] > cum).sum(axis=1)        # inverse-CDF draw of each rating
+    rv = np.minimum(rv, m)                         # guard against rounding at the last category
+    f = freq(m=m, sample=rv)                       # observed frequencies
+    theoric = theoric_i.mean(axis=0)               # average theoretical distribution
+    diss = dissimilarity(f/n, theoric)             # dissimilarity sample vs model
+    pars = np.concatenate((                        # assumed coefficients
         beta, gamma, omega, psi
     ))
-    par_names = np.concatenate((
+    par_names = np.concatenate((                   # names of the coefficients
         ["constant"],
         Y.columns,
         ["constant"],
@@ -131,15 +163,22 @@ def draw(m, n, sh1, sh2, beta, gamma, omega, psi,
         ["constant"],
         U.columns,
     ))
-    sample = CUBsample(
+    p_types = np.concatenate((                     # component of each coefficient
+        ["Uncertainty"], [None for _ in Y.columns],
+        ["Feeling"], [None for _ in W.columns],
+        ["Shelter effects"], [None for _ in X.columns],
+        ["1st Shelter Choice"], [None for _ in U.columns],
+    ))
+    sample = CUBsample(                            # sample object of the package
         model="CUBSH2(YWXU)",
         df=df, formula=formula,
-        rv=rv.astype(int), m=m,
+        rv=rv.astype(int), m=m, sh=[sh1, sh2],
         pars=pars, par_names=par_names,
+        p_types=p_types,                           # p_types was missing: TypeError
         seed=seed, diss=diss,
         theoric=theoric
     )
-    return sample
+    return sample                                  # drawn sample
 
 def init_theta(m, sample, p_y, p_x, p_u, W):
     f = freq(m=m, sample=sample)
@@ -318,6 +357,11 @@ def mle(m, sample, sh1, sh2, Y, W, X, U,
     df, formula,
     ass_pars=None,
     maxiter=1000, tol=1e-4):
+    if m <= 5:                                     # identifiability needs m > 5
+        print("ERR: Number of ordered categories should be greater than 5")
+        raise InvalidCategoriesError(m=m, model="cubsh2")
+    if sh1 == sh2:                                 # two equal shelters give a CUBSH model
+        raise ValueError("c1=c2: use cubsh_ywx instead")
     start = dt.datetime.now()
     n = sample.size
     # rank = pd.Series(sample).rank(method="dense")
