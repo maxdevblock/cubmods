@@ -301,9 +301,19 @@ def init_theta(f, m, sh1, sh2,
     r"""Initial values of the EM algorithm for CUBSH2 models.
 
     :math:`(\pi_1^{(0)}, \xi^{(0)})` are the preliminary estimators of a CUB model
-    (Iannario, 2012), :math:`\pi_3^{(0)}` and :math:`\pi_4^{(0)}` are the ML
-    estimators of a 2-CUSH model (floored at 0.01) and the Uniform weight is
+    (Iannario, 2012) computed on the frequencies with the two shelter categories
+    replaced by the mean frequency of the other :math:`m-2` categories,
+    :math:`\pi_3^{(0)}` and :math:`\pi_4^{(0)}` are the ML estimators of a 2-CUSH
+    model (floored at 0.01) and the Uniform weight is
     :math:`\pi_2^{(0)}=1-\pi_1^{(0)}-\pi_3^{(0)}-\pi_4^{(0)}`.
+
+    Imputation: the preliminary estimator of :math:`\xi` is based on the mode of
+    the frequencies. When a shelter category is the mode, as often happens with
+    shelter choices at the ends of the scale, :math:`\xi^{(0)}` starts close to 0
+    or 1 and the EM algorithm can stall near the boundary :math:`\pi=0` (a 2-CUSH
+    model), far from the maximum. Replacing the two shelter frequencies by the
+    mean of the others gives :math:`(\pi_1^{(0)}, \xi^{(0)})` that describe the
+    CUB component only.
 
     Safeguard: :math:`\pi_2^{(0)}` can be negative, typically when a shelter
     choice lies close to the mode of the CUB component (both the CUB and the
@@ -325,7 +335,11 @@ def init_theta(f, m, sh1, sh2,
     :return: a tuple of :math:`(\pi_1^{(0)}, \pi_2^{(0)}, \pi_3^{(0)}, \xi^{(0)})`
     :rtype: tuple of float
     """
-    pi1, xi = cub.init_theta(f, m)                 # preliminary CUB estimators
+    g = np.array(f, dtype=float)                   # copy of the frequencies as floats
+    others = np.ones(m, dtype=bool)                # mask of the non-shelter categories
+    others[[sh1-1, sh2-1]] = False                 # exclude the two shelter choices
+    g[~others] = g[others].mean()                  # impute the mean of the other categories
+    pi1, xi = cub.init_theta(g, m)                 # preliminary CUB estimators on the imputed frequencies
     fc1 = f[sh1-1]/f.sum()                         # relative frequency at c1
     fc2 = f[sh2-1]/f.sum()                         # relative frequency at c2
     d1 = (fc1*(m-1)+fc2-1)/(m-2)                   # 2-CUSH estimator of the 1st shelter weight
