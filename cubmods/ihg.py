@@ -54,6 +54,7 @@ def pmf(m, theta):
     :return: the vector of the probability distribution of a CUB model.
     :rtype: numpy array
     """
+    theta = np.ravel(theta)[0]  # the optimizer passes a 1-element array: use a scalar (needed by recent NumPy)
     pr = np.repeat(np.nan, m)
     pr[0] = theta
     for i in range(m-1):

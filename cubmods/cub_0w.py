@@ -325,7 +325,7 @@ def draw(m, pi, gamma, W,
             size=1,
             replace=True,
             p=theoric_i[i]
-        )
+        )[0]  # size=1 returns an array: keep its only element (needed by recent NumPy)
     f = freq(m=m, sample=rv)
     theoric = pmf(m=m,pi=pi,gamma=gamma,W=W)
     diss = dissimilarity(f/n, theoric)

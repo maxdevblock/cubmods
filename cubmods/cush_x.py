@@ -156,7 +156,7 @@ def draw(m, sh, omega, X,
             R,
             size=1, replace=True,
             p=p[i]
-        )
+        )[0]  # size=1 returns an array: keep its only element (needed by recent NumPy)
     theoric = p.mean(axis=0)
     f = freq(m=m, sample=rv)
     diss = dissimilarity(f/n, theoric)

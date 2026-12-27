@@ -187,7 +187,7 @@ def draw(m, beta, gamma, Y, W,
             size=1,
             replace=True,
             p=theoric_i[i]
-        )
+        )[0]  # size=1 returns an array: keep its only element (needed by recent NumPy)
     f = freq(m=m, sample=rv)
     theoric = pmf(m=m,beta=beta,
         gamma=gamma,W=W,Y=Y)
