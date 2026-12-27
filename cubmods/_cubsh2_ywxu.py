@@ -1,5 +1,7 @@
 # pylint: disable=locally-disabled, multiple-statements, fixme, line-too-long, invalid-name, too-many-arguments, too-many-locals, too-many-statements, trailing-whitespace, invalid-unary-operand-type
-"""
+r"""
+.. _cubsh2ywxu-module:
+
 CUB models in Python.
 Module for CUBSH2 (Combination of Uniform
 and Binomial with two Shelter Choices) with covariates.
@@ -9,33 +11,23 @@ Description:
     This module contains methods and classes
     for CUBSH2_YWXU model family.
 
-Example:
-    TODO: add example
+Manual, Examples and References:
+================================
+    - `Models manual <manual.html#cubsh2-with-covariates>`__
 
-
-...
-References:
-===========
-  - D'Elia A. (2003). Modelling ranks using the inverse hypergeometric distribution, Statistical Modelling: an International Journal, 3, 65--78
-  - D'Elia A. and Piccolo D. (2005). A mixture model for preferences data analysis, Computational Statistics & Data Analysis},  \bold{49, 917--937
-  - Capecchi S. and Piccolo D. (2017). Dealing with heterogeneity in ordinal responses, Quality and Quantity, 51(5), 2375--2393
-  - Iannario M. (2014). Modelling Uncertainty and Overdispersion in Ordinal Data, Communications in Statistics - Theory and Methods, 43, 771--786
-  - Piccolo D. (2015). Inferential issues for CUBE models with covariates, Communications in Statistics. Theory and Methods, 44(23), 771--786.
-  - Iannario M. (2015). Detecting latent components in ordinal data with overdispersion by means of a mixture distribution, Quality & Quantity, 49, 977--987
-  - Iannario M. and Piccolo D. (2016a). A comprehensive framework for regression models of ordinal data. Metron, 74(2), 233--252.
-  - Iannario M. and Piccolo D. (2016b). A generalized framework for modelling ordinal data. Statistical Methods and Applications, 25, 163--189.
-
-  
 List of TODOs:
 ==============
   - ...
 
-@Author:      Massimo Pierini
-@Institution: Università degli Studi di Brescia
-@Affiliation: Analytics and Data Science for Economics and Management
-@Date:        2024
-@Credit:      Domenico Piccolo, Rosaria Simone
-@Contacts:    cub@maxpierini.it
+Credits
+==============
+    :Author:      Massimo Pierini
+    :Date:        2024-26
+    :Credits:     Domenico Piccolo, Rosaria Simone
+    :Contacts:    cub@maxpierini.it
+
+Classes and Functions
+=====================
 """
 
 import datetime as dt
@@ -69,6 +61,43 @@ from .smry import CUBres, CUBsample
 
 def pmf(m, sh1, sh2, beta, gamma, omega,
     psi, Y, W, X, U):
+    r"""Average probability distribution of a specified CUBSH2 model with covariates.
+
+    :math:`\frac{1}{n} \sum_{i=1}^n \Pr(R_i=r|\pmb\theta; \pmb T_i),\; r=1 \ldots m`
+
+    :math:`\pi_i=\mathrm{logit}^{-1}(\pmb y_i\pmb\beta)`, :math:`\xi_i=\mathrm{logit}^{-1}(\pmb w_i\pmb\gamma)`,
+    :math:`\delta_i=\mathrm{logit}^{-1}(\pmb x_i\pmb\omega)` and :math:`\zeta_i=\mathrm{logit}^{-1}(\pmb u_i\pmb\psi)`,
+    each covariate matrix with a column of ones for the intercept.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param beta: array :math:`\pmb \beta` of parameters for the uncertainty component :math:`\pi`, whose length equals
+        ``Y.columns.size+1`` to include an intercept term in the model (first entry)
+    :type beta: array of float
+    :param gamma: array :math:`\pmb \gamma` of parameters for the feeling component :math:`\xi`, whose length equals
+        ``W.columns.size+1`` to include an intercept term in the model (first entry)
+    :type gamma: array of float
+    :param omega: array :math:`\pmb \omega` of parameters for the shelter effect :math:`\delta`, whose length equals
+        ``X.columns.size+1`` to include an intercept term in the model (first entry)
+    :type omega: array of float
+    :param psi: array :math:`\pmb \psi` of parameters for the first shelter choice :math:`\zeta`, whose length equals
+        ``U.columns.size+1`` to include an intercept term in the model (first entry)
+    :type psi: array of float
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :param X: dataframe of covariates for explaining the shelter effect
+    :type X: pandas dataframe
+    :param U: dataframe of covariates for explaining the first shelter choice
+    :type U: pandas dataframe
+    :return: the average probability distribution
+    :rtype: array
+    """
     p = pmfi(m, sh1, sh2, beta, gamma, omega,
         psi, Y, W, X, U)
     pr = p.mean(axis=0)
@@ -76,6 +105,45 @@ def pmf(m, sh1, sh2, beta, gamma, omega,
 
 def pmfi(m, sh1, sh2, beta, gamma, omega,
     psi, Y, W, X, U):
+    r"""Probability distribution for each subject of a specified CUBSH2 model with covariates.
+
+    Auxiliary function of ``.draw()`` and ``.pmf()``.
+
+    :math:`\Pr(R_i=r|\pmb\theta; \pmb T_i),\; i=1 \ldots n ,\; r=1 \ldots m`
+
+    :math:`\pi_i=\mathrm{logit}^{-1}(\pmb y_i\pmb\beta)`, :math:`\xi_i=\mathrm{logit}^{-1}(\pmb w_i\pmb\gamma)`,
+    :math:`\delta_i=\mathrm{logit}^{-1}(\pmb x_i\pmb\omega)` and :math:`\zeta_i=\mathrm{logit}^{-1}(\pmb u_i\pmb\psi)`,
+    each covariate matrix with a column of ones for the intercept.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param beta: array :math:`\pmb \beta` of parameters for the uncertainty component :math:`\pi`, whose length equals
+        ``Y.columns.size+1`` to include an intercept term in the model (first entry)
+    :type beta: array of float
+    :param gamma: array :math:`\pmb \gamma` of parameters for the feeling component :math:`\xi`, whose length equals
+        ``W.columns.size+1`` to include an intercept term in the model (first entry)
+    :type gamma: array of float
+    :param omega: array :math:`\pmb \omega` of parameters for the shelter effect :math:`\delta`, whose length equals
+        ``X.columns.size+1`` to include an intercept term in the model (first entry)
+    :type omega: array of float
+    :param psi: array :math:`\pmb \psi` of parameters for the first shelter choice :math:`\zeta`, whose length equals
+        ``U.columns.size+1`` to include an intercept term in the model (first entry)
+    :type psi: array of float
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :param X: dataframe of covariates for explaining the shelter effect
+    :type X: pandas dataframe
+    :param U: dataframe of covariates for explaining the first shelter choice
+    :type U: pandas dataframe
+    :return: the probability distribution of each subject
+    :rtype: numpy ndarray of shape (n, m)
+    """
     pi = logis(Y, beta)
     xi = logis(W, gamma)
     delta = logis(X, omega)
@@ -98,9 +166,7 @@ def draw(m, n, sh1, sh2, beta, gamma, omega, psi,
     Each response :math:`R_i` is drawn from its own CUBSH2 distribution, with
     :math:`\pi_i`, :math:`\xi_i`, :math:`\delta_i` and :math:`\zeta_i` given by the
     logistic links of the covariates ``Y``, ``W``, ``X`` and ``U``. All draws come
-    from a single ``numpy.random.Generator`` seeded with ``seed``: the previous
-    implementation reseeded the global generator with ``seed*i`` at each
-    observation, so that consecutive draws were not independent streams.
+    from a single ``numpy.random.Generator`` seeded with ``seed``.
 
     :param m: number of ordinal categories, greater than 5
     :type m: int
@@ -181,6 +247,30 @@ def draw(m, n, sh1, sh2, beta, gamma, omega, psi,
     return sample                                  # drawn sample
 
 def init_theta(m, sample, p_y, p_x, p_u, W):
+    r"""Preliminary estimators for CUBSH2 models with covariates.
+
+    Computes preliminary parameter estimates of a CUBSH2 model with covariates for given ordinal
+    responses. These preliminary estimators are used within the package code to start the E-M algorithm:
+    the intercept of :math:`\pmb\beta` from the preliminary estimator of :math:`\pi` of a CUB model
+    without covariates (the other coefficients set to 0), :math:`\pmb\gamma` by least squares of
+    :math:`\log[(m+0.5-r_i)/(r_i-0.5)]` on the covariates :math:`\pmb w_i`, and all the coefficients
+    of :math:`\pmb\omega` and :math:`\pmb\psi` set to 0.1.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sample: array of ordinal responses
+    :type sample: array of int
+    :param p_y: number of covariates for the uncertainty component
+    :type p_y: int
+    :param p_x: number of covariates for the shelter effect
+    :type p_x: int
+    :param p_u: number of covariates for the first shelter choice
+    :type p_u: int
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :return: a tuple :math:`(\pmb \beta^{(0)}, \pmb \gamma^{(0)}, \pmb \omega^{(0)}, \pmb \psi^{(0)})` of preliminary estimates
+    :rtype: tuple of arrays
+    """
     f = freq(m=m, sample=sample)
     pi, _ = inipixi(f=f, m=m)
     beta0 = np.log(pi/(1-pi))
@@ -197,6 +287,43 @@ def init_theta(m, sample, p_y, p_x, p_u, W):
 
 def prob(m, sample, sh1, sh2, Y, W, X, U,
     beta, gamma, omega, psi):
+    r"""Probability distribution of a CUBSH2 model with covariates.
+
+    Compute the probability of each observed response of a CUBSH2 model with covariates.
+
+    :math:`\Pr(R_i=r_i|\pmb\theta;\pmb T_i),\; i=1 \ldots n`
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sample: array of ordinal responses
+    :type sample: array of int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :param X: dataframe of covariates for explaining the shelter effect
+    :type X: pandas dataframe
+    :param U: dataframe of covariates for explaining the first shelter choice
+    :type U: pandas dataframe
+    :param beta: array :math:`\pmb \beta` of parameters for the uncertainty component :math:`\pi`, whose length equals
+        ``Y.columns.size+1`` to include an intercept term in the model (first entry)
+    :type beta: array of float
+    :param gamma: array :math:`\pmb \gamma` of parameters for the feeling component :math:`\xi`, whose length equals
+        ``W.columns.size+1`` to include an intercept term in the model (first entry)
+    :type gamma: array of float
+    :param omega: array :math:`\pmb \omega` of parameters for the shelter effect :math:`\delta`, whose length equals
+        ``X.columns.size+1`` to include an intercept term in the model (first entry)
+    :type omega: array of float
+    :param psi: array :math:`\pmb \psi` of parameters for the first shelter choice :math:`\zeta`, whose length equals
+        ``U.columns.size+1`` to include an intercept term in the model (first entry)
+    :type psi: array of float
+    :return: the array of the probabilities of the observed responses
+    :rtype: array
+    """
     pi = logis(Y, beta)
     delta = logis(X, omega)
     zeta = logis(U, psi)
@@ -211,6 +338,42 @@ def prob(m, sample, sh1, sh2, Y, W, X, U,
 
 def varcov(sample, m, sh1, sh2, Y, W, X, U,
     beta, gamma, omega, psi):
+    r"""Variance-covariance matrix of a CUBSH2 model with covariates.
+
+    Compute the variance-covariance matrix of the parameter estimates as the inverse of the
+    observed information matrix, the negative Hessian of the log-likelihood computed analytically.
+
+    :param sample: array of ordinal responses
+    :type sample: array of int
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :param X: dataframe of covariates for explaining the shelter effect
+    :type X: pandas dataframe
+    :param U: dataframe of covariates for explaining the first shelter choice
+    :type U: pandas dataframe
+    :param beta: array :math:`\pmb \beta` of parameters for the uncertainty component :math:`\pi`, whose length equals
+        ``Y.columns.size+1`` to include an intercept term in the model (first entry)
+    :type beta: array of float
+    :param gamma: array :math:`\pmb \gamma` of parameters for the feeling component :math:`\xi`, whose length equals
+        ``W.columns.size+1`` to include an intercept term in the model (first entry)
+    :type gamma: array of float
+    :param omega: array :math:`\pmb \omega` of parameters for the shelter effect :math:`\delta`, whose length equals
+        ``X.columns.size+1`` to include an intercept term in the model (first entry)
+    :type omega: array of float
+    :param psi: array :math:`\pmb \psi` of parameters for the first shelter choice :math:`\zeta`, whose length equals
+        ``U.columns.size+1`` to include an intercept term in the model (first entry)
+    :type psi: array of float
+    :return: the variance-covariance matrix, in the order :math:`(\pmb\beta, \pmb\gamma, \pmb\omega, \pmb\psi)` (``nan`` if the information matrix is not positive definite)
+    :rtype: numpy ndarray
+    """
     # Pr(R=ri|theta,covariates)
     P = prob(m, sample, sh1, sh2, Y, W, X, U,
         beta, gamma, omega, psi)
@@ -320,6 +483,42 @@ def varcov(sample, m, sh1, sh2, Y, W, X, U,
 
 def loglik(m, sample, sh1, sh2, Y, W, X, U,
     beta, gamma, omega, psi):
+    r"""Log-likelihood function of a CUBSH2 model with covariates.
+
+    Compute the log-likelihood function of a CUBSH2 model for ordinal responses,
+    with covariates for explaining all the four parameters.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sample: array of ordinal responses
+    :type sample: array of int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :param X: dataframe of covariates for explaining the shelter effect
+    :type X: pandas dataframe
+    :param U: dataframe of covariates for explaining the first shelter choice
+    :type U: pandas dataframe
+    :param beta: array :math:`\pmb \beta` of parameters for the uncertainty component :math:`\pi`, whose length equals
+        ``Y.columns.size+1`` to include an intercept term in the model (first entry)
+    :type beta: array of float
+    :param gamma: array :math:`\pmb \gamma` of parameters for the feeling component :math:`\xi`, whose length equals
+        ``W.columns.size+1`` to include an intercept term in the model (first entry)
+    :type gamma: array of float
+    :param omega: array :math:`\pmb \omega` of parameters for the shelter effect :math:`\delta`, whose length equals
+        ``X.columns.size+1`` to include an intercept term in the model (first entry)
+    :type omega: array of float
+    :param psi: array :math:`\pmb \psi` of parameters for the first shelter choice :math:`\zeta`, whose length equals
+        ``U.columns.size+1`` to include an intercept term in the model (first entry)
+    :type psi: array of float
+    :return: the log-likelihood value
+    :rtype: float
+    """
     p = prob(m, sample, sh1, sh2, Y, W, X,
         U, beta, gamma, omega, psi)
     l = np.sum(np.log(p))
@@ -327,6 +526,33 @@ def loglik(m, sample, sh1, sh2, Y, W, X, U,
 
 def Q1(param, tau1, tau2, tau3, Y, X, U,
     bb, oo):
+    r"""Auxiliary function for the log-likelihood estimation of CUBSH2 models with covariates.
+
+    Minus the part of the expected complete-data log-likelihood that depends on the weights
+    :math:`(\pi_{1i}, \pi_{2i}, \pi_{3i}, \pi_{4i})`, as a function of
+    :math:`(\pmb\beta, \pmb\omega, \pmb\psi)`; it is minimized in the M-step of the E-M algorithm.
+
+    :param param: array of the coefficients :math:`(\pmb\beta, \pmb\omega, \pmb\psi)`, concatenated in this order
+    :type param: array of float
+    :param tau1: posterior probabilities of the shifted Binomial component
+    :type tau1: array of float
+    :param tau2: posterior probabilities of the discrete Uniform component
+    :type tau2: array of float
+    :param tau3: posterior probabilities of the first shelter choice
+    :type tau3: array of float
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param X: dataframe of covariates for explaining the shelter effect
+    :type X: pandas dataframe
+    :param U: dataframe of covariates for explaining the first shelter choice
+    :type U: pandas dataframe
+    :param bb: number of covariates for the uncertainty component (columns of ``Y``)
+    :type bb: int
+    :param oo: number of covariates for the shelter effect (columns of ``X``)
+    :type oo: int
+    :return: the value of the function to be minimized
+    :rtype: float
+    """
     #TODO: check indexes
     beta = param[:(bb+1)]
     omega = param[(bb+1):(bb+1+oo+1)]
@@ -346,6 +572,21 @@ def Q1(param, tau1, tau2, tau3, Y, X, U,
     return esse
 
 def Q2(param, dati2, m):
+    r"""Auxiliary function for the log-likelihood estimation of CUBSH2 models with covariates.
+
+    Minus the part of the expected complete-data log-likelihood that depends on the feeling
+    parameters, as a function of :math:`\pmb\gamma`; it is minimized in the M-step of the
+    E-M algorithm.
+
+    :param param: array :math:`\pmb\gamma` of parameters for the feeling component (intercept first)
+    :type param: array of float
+    :param dati2: list of the posterior probabilities of the shifted Binomial component, the array of ordinal responses and the dataframe ``W`` of covariates for the feeling component
+    :type dati2: list
+    :param m: number of ordinal categories
+    :type m: int
+    :return: the value of the function to be minimized
+    :rtype: float
+    """
     tau2 = dati2[0]
     sample = dati2[1]
     W = dati2[2]
@@ -357,11 +598,54 @@ def mle(m, sample, sh1, sh2, Y, W, X, U,
     df, formula,
     ass_pars=None,
     maxiter=1000, tol=1e-4):
+    r"""Main function for CUBSH2 models with covariates for all the components
+
+    Function to estimate and validate a CUBSH2 model for given ordinal responses, with covariates for
+    explaining all the four parameters through logistic links. The E-M algorithm minimizes
+    numerically, at each M-step, the functions :func:`Q1` and :func:`Q2`; the standard errors come
+    from the observed information matrix (:func:`varcov`).
+
+    :math:`\pi_i=\mathrm{logit}^{-1}(\pmb y_i\pmb\beta)`, :math:`\xi_i=\mathrm{logit}^{-1}(\pmb w_i\pmb\gamma)`,
+    :math:`\delta_i=\mathrm{logit}^{-1}(\pmb x_i\pmb\omega)` and :math:`\zeta_i=\mathrm{logit}^{-1}(\pmb u_i\pmb\psi)`,
+    each covariate matrix with a column of ones for the intercept.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sample: array of ordinal responses
+    :type sample: array of int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :param X: dataframe of covariates for explaining the shelter effect
+    :type X: pandas dataframe
+    :param U: dataframe of covariates for explaining the first shelter choice
+    :type U: pandas dataframe
+    :param df: original DataFrame
+    :type df: DataFrame
+    :param formula: the formula used
+    :type formula: str
+    :param ass_pars: dictionary of hypothesized parameters, defaults to None
+    :type ass_pars: dictionary, optional
+    :param maxiter: maximum number of iterations allowed for running the optimization algorithm, defaults to 1000
+    :type maxiter: int
+    :param tol: fixed error tolerance for final estimates, defaults to 1e-4
+    :type tol: float
+    :return: an instance of ``CUBresCUBSH2YWXU`` (see the Class for details)
+    :rtype: object
+    :raises InvalidCategoriesError: if :math:`m \leq 5`
+    :raises ValueError: if :math:`c_1=c_2`
+    """
     if m <= 5:                                     # identifiability needs m > 5
         print("ERR: Number of ordered categories should be greater than 5")
         raise InvalidCategoriesError(m=m, model="cubsh2")
     if sh1 == sh2:                                 # two equal shelters give a CUBSH model
         raise ValueError("c1=c2: use cubsh_ywx instead")
+    sample = np.array(sample)                      # gem passes a pandas Series: use a numpy array
     start = dt.datetime.now()
     n = sample.size
     # rank = pd.Series(sample).rank(method="dense")
@@ -494,11 +778,26 @@ def mle(m, sample, sh1, sh2, Y, W, X, U,
     )
     
 class CUBresCUBSH2YWXU(CUBres):
+    r"""Object returned by ``.mle()`` function.
+    See `here <cubmods.html#cubmods.smry.CUBres>`__ the Base for details.
+    """
     def plot_ordinal(self,
         figsize=(7, 5),
         ax=None, kind="bar",
         saveas=None
         ):
+        r"""Plots relative frequencies of observed sample and average estimated probability distribution.
+
+        :param figsize: tuple of ``(length, height)`` for the figure (useful only if ``ax`` is None)
+        :type figsize: tuple of float
+        :param ax: matplotlib axis, if None a new figure will be created, defaults to None
+        :type ax: matplolib ax, optional
+        :param kind: choose a barplot (``'bar'`` default) of a scatterplot (``'scatter'``)
+        :type kind: str
+        :param saveas: if provided, name of the file to save the plot
+        :type saveas: str
+        :return: a tuple ``(fig, ax)``; ``fig`` is None if ``ax`` was provided
+        """
         if ax is None:
             fig, ax = plt.subplots(
                 figsize=figsize
@@ -563,8 +862,13 @@ class CUBresCUBSH2YWXU(CUBres):
         saveas=None,
         figsize=(7, 5)
         ):
-        """
-        plot CUB model fitted from a sample
+        r"""Main function to plot an object of the Class.
+
+        :param saveas: if provided, name of the file to save the plot
+        :type saveas: str
+        :param figsize: tuple of ``(length, height)`` for the figure
+        :type figsize: tuple of float
+        :return: a tuple ``(fig, ax)``
         """
         fig, ax = plt.subplots(1, 1, figsize=figsize)
         self.plot_ordinal(ax=ax)

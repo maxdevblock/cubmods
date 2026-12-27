@@ -39,7 +39,8 @@ from . import (
     cubsh, cubsh_ywx,
     cush, cush_x,
     cush2, cush2_x0, cush2_xx,
-    ihg, ihg_v
+    ihg, ihg_v,
+    _cubsh2, _cubsh2_ywxu,  # CUBSH2: private modules until the CUBSH2 paper is published
     )
 from .general import (
     formula_parser, dummies2,
@@ -83,7 +84,14 @@ def estimate(
         "ignore", category=RuntimeWarning
     )
     modname = model
-    if model == "cub" and sh is not None:
+    # TODO(publication): document sh as a list of two shelter choices (CUBSH2) in the docstring
+    if model == "cub" and isinstance(sh, (list, tuple, np.ndarray)):  # two shelter choices: CUBSH2
+        if len(sh) != 2:                           # CUBSH2 needs exactly two shelter choices
+            raise NotImplementedModelError(        # e.g. three shelter choices
+                model=f"cub with {len(sh)} shelter choices",
+                formula=formula)
+        modname = "cubsh2"                         # CUB with two shelter choices
+    elif model == "cub" and sh is not None:
         modname = "cubsh"
     elif model == "cush" and isinstance(sh, int):
         modname = "cush"
@@ -164,6 +172,26 @@ def estimate(
             raise NotImplementedModelError(model=model, formula=formula)
             #print(f"ERR(cube): no implemented model {model} with formula {formula}")
             #return None
+    elif modname == "cubsh2":                      # CUB with two shelter choices
+        Y = covars[0]                              # covariates for pi
+        W = covars[1]                              # covariates for xi
+        X = covars[2]                              # covariates for delta
+        U = covars[3]                              # covariates for zeta
+        sh1, sh2 = int(sh[0]), int(sh[1])          # the two shelter choices
+        # R~0|0|0|0
+        if Y is None and W is None and X is None and U is None:
+            mod = _cubsh2                          # model without covariates
+            pars = {"sample":sample, "m":m,        # sample and number of categories
+                "sh1":sh1, "sh2":sh2}              # shelter choices
+        # R~Y|W|X|U (with 1 for a component with the constant term only)
+        elif Y is not None and W is not None and X is not None and U is not None:
+            mod = _cubsh2_ywxu                     # model with covariates for all components
+            pars = {"sample":sample, "m":m,        # sample and number of categories
+                "sh1":sh1, "sh2":sh2,              # shelter choices
+                "Y":df[Y], "W":df[W],              # covariates for pi and xi
+                "X":df[X], "U":df[U]}              # covariates for delta and zeta
+        else:                                      # some components 0 and others with covariates
+            raise NotImplementedModelError(model=model, formula=formula)
     elif model=="cub" and sh is not None:
         Y = covars[0] #covariates for pi
         W = covars[1] #covariates for xi
@@ -290,7 +318,14 @@ def draw(formula, df=None,
     :rtype: obj
     """
     modname = model
-    if model == "cub" and sh is not None:
+    # TODO(publication): document sh as a list of two shelter choices (CUBSH2) in the docstring
+    if model == "cub" and isinstance(sh, (list, tuple, np.ndarray)):  # two shelter choices: CUBSH2
+        if len(sh) != 2:                           # CUBSH2 needs exactly two shelter choices
+            raise NotImplementedModelError(        # e.g. three shelter choices
+                model=f"cub with {len(sh)} shelter choices",
+                formula=formula)
+        modname = "cubsh2"                         # CUB with two shelter choices
+    elif model == "cub" and sh is not None:
         modname = "cubsh"
     elif model == "cush" and isinstance(sh, int):
         modname = "cush"
@@ -333,6 +368,25 @@ def draw(formula, df=None,
             params.update(dict(
             seed=seed, Y=df[Y], W=df[W]
             ))
+    elif modname == "cubsh2":                      # CUB with two shelter choices
+        Y = covars[0]                              # covariates for pi
+        W = covars[1]                              # covariates for xi
+        X = covars[2]                              # covariates for delta
+        U = covars[3]                              # covariates for zeta
+        if Y is None and W is None and X is None and U is None:
+            mod = _cubsh2                          # pi, xi, delta and zeta are in params
+            params.update(dict(                    # arguments of _cubsh2.draw
+            seed=seed, sh1=int(sh[0]), sh2=int(sh[1]), n=n
+            ))
+        elif Y is not None and W is not None and X is not None and U is not None:
+            mod = _cubsh2_ywxu                     # beta, gamma, omega and psi are in params
+            params.update(dict(                    # arguments of _cubsh2_ywxu.draw
+            seed=seed, sh1=int(sh[0]), sh2=int(sh[1]),
+            n=df.index.size,                       # one response for each row of covariates
+            Y=df[Y], W=df[W], X=df[X], U=df[U]     # covariates of the four components
+            ))
+        else:                                      # some components 0 and others with covariates
+            raise NotImplementedModelError(model=model, formula=formula)
     elif model=="cub" and sh is not None:
         Y = covars[0]
         W = covars[1]

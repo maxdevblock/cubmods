@@ -102,6 +102,34 @@ models = [
         formula="ord ~ D | A | C(B)",
         )
     },
+    #cubsh2: model "cub" with a list of two shelter choices
+    {"draw": dict(
+        model="cub", m=m, sh=[1, m],         # shelter choices at both ends of the scale
+        formula="ord ~ 0 | 0 | 0 | 0",       # no covariates (four components)
+        pi=.7, xi=.3, delta=.2, zeta=.4,     # uncertainty, feeling, shelter weight, share of the 1st shelter
+        n=n,                                 # sample size
+        seed=76                              # seed of the draw
+        ),
+    "est": dict(
+        model="cub", m=m, sh=[1, m],         # same model
+        formula="ord ~ 0 | 0 | 0 | 0",       # same formula
+        )
+    },
+    {"draw": dict(
+        model="cub", m=m, sh=[1, m],         # shelter choices at both ends of the scale
+        formula="ord ~ D | A | C(B) | 1",    # covariates for pi, xi, delta; constant only for zeta
+        beta=[logit(.7), .01],               # uncertainty: constant and D
+        gamma=[logit(.3), .2],               # feeling: constant and A
+        omega=[logit(.15), 1, -1],           # shelter effect: constant and the dummies of B
+        psi=[logit(.4)],                     # 1st shelter choice: constant only
+        n=n, df=df,                          # sample size and covariates
+        seed=76                              # seed of the draw
+        ),
+    "est": dict(
+        model="cub", m=m, sh=[1, m],         # same model
+        formula="ord ~ D | A | C(B) | 1",    # same formula
+        )
+    },
     #cush
     {"draw": dict(
         model="cush", m=m, sh=1,

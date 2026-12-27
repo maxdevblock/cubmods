@@ -135,6 +135,10 @@ def multi(ords, ms=None,
     n = ords.columns.size
     if labels is not None:
         assert n == len(labels)
+    # TODO(publication): document shs as pairs of shelter choices (CUBSH2) in the docstring
+    two_sh = model == "cub" and shs is not None and np.ndim(shs) == 2  # pairs of shelters: CUBSH2
+    if two_sh and np.shape(shs)[0] == 1:           # a single pair given for all the samples
+        shs = np.repeat(np.asarray(shs), n, axis=0) # the same pair for each sample
     if isinstance(shs, int):
         shs = np.repeat(shs, n)
     if shs is not None:
@@ -152,6 +156,8 @@ def multi(ords, ms=None,
         comps = "0 | 0 | 0"
         if model == "cub" and sh is None:
             comps = "0 | 0"
+        if two_sh:                                 # CUBSH2 is specified by four components
+            comps = "0 | 0 | 0 | 0"
         #print(cname)
         est = estimate(
             formula=f"{cname}~{comps}",
@@ -171,6 +177,8 @@ def multi(ords, ms=None,
             modname = model
             if shs is not None and model == "cub":
                 modname += "SH"
+            if two_sh:                             # two shelter choices
+                modname += "2"                     # CUBSH2
             title += f"{modname.upper()} models."
             if confell and model == "cub" and shs is None:
                 title += f" {ci:.0%} confidence regions."
@@ -182,8 +190,13 @@ def multi(ords, ms=None,
             fig = None
         
         for i, est in enumerate(ests):
-            pi = est.estimates[0]
-            xi = est.estimates[1]
+            ipi, ixi = 0, 1                        # positions of pi and xi in CUB and CUBE estimates
+            if est.model == "CUBSH":               # CUBSH estimates: pi1, pi2, xi, pi, xi, delta
+                ipi, ixi = 3, 4
+            elif est.model == "CUBSH2":            # CUBSH2: pi1, pi2, pi3, xi, pi4, pi, xi, delta, zeta
+                ipi, ixi = 5, 6
+            pi = est.estimates[ipi]                # uncertainty parameter
+            xi = est.estimates[ixi]                # feeling parameter
             cn = ords.columns[i]
             ax.plot(
                 1-pi, 1-xi, "o",
@@ -197,7 +210,13 @@ def multi(ords, ms=None,
                 ax.text(1-pi, 1-xi,
                 "\n"fr" $\phi={phi:.2f}$ ""\n",
                 **posi, color=f"C{i}")
-            if model == "cub" and sh is not None:
+            if est.model == "CUBSH2":              # weights of the two shelter choices
+                delta = est.estimates[7]           # overall weight of the shelter effects
+                zeta = est.estimates[8]            # share of the first shelter choice
+                ax.text(1-pi, 1-xi,                # labels next to the point
+                "\n"fr" $\delta={delta:.2f}$, $\zeta={zeta:.2f}$ ""\n",
+                **posi, color=f"C{i}")
+            elif model == "cub" and sh is not None:
                 delta = est.estimates[-1]
                 ax.text(1-pi, 1-xi,
                 "\n"fr" $\delta={delta:.2f}$ ""\n",

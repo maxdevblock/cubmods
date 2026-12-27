@@ -1,4 +1,7 @@
-"""
+# pylint: disable=locally-disabled, multiple-statements, fixme, line-too-long, invalid-name, too-many-arguments, too-many-locals, too-many-statements, trailing-whitespace
+r"""
+.. _cubsh20000-module:
+
 CUB models in Python.
 Module for CUBSH2 (Combination of Uniform
 and Binomial with two Shelter Choices).
@@ -8,44 +11,24 @@ Description:
     This module contains methods and classes
     for CUBSH2 model family.
 
-Example:
-    import pandas as pd
-    import matplotlib.pyplot as plt
-    from cubmods import _cubsh2
+Manual, Examples and References:
+================================
+    - `Models manual <manual.html#cubsh2-without-covariates>`__
 
-    samp = pd.read_csv("ordinal.csv")
-    fit = _cubsh2.mle(samp.rv, m=7, sh1=1, sh2=7,
-        df=samp, formula="rv~0|0|0|0")
-    print(fit.summary())
-    fit.plot()
-    plt.show()
-
-
-...
-References:
-===========
-  - D'Elia A. (2003). Modelling ranks using the inverse hypergeometric distribution, Statistical Modelling: an International Journal, 3, 65--78
-  - D'Elia A. and Piccolo D. (2005). A mixture model for preferences data analysis, Computational Statistics & Data Analysis},  \bold{49, 917--937
-  - Capecchi S. and Piccolo D. (2017). Dealing with heterogeneity in ordinal responses, Quality and Quantity, 51(5), 2375--2393
-  - Iannario M. (2014). Modelling Uncertainty and Overdispersion in Ordinal Data, Communications in Statistics - Theory and Methods, 43, 771--786
-  - Piccolo D. (2015). Inferential issues for CUBE models with covariates, Communications in Statistics. Theory and Methods, 44(23), 771--786.
-  - Iannario M. (2015). Detecting latent components in ordinal data with overdispersion by means of a mixture distribution, Quality & Quantity, 49, 977--987
-  - Iannario M. and Piccolo D. (2016a). A comprehensive framework for regression models of ordinal data. Metron, 74(2), 233--252.
-  - Iannario M. and Piccolo D. (2016b). A generalized framework for modelling ordinal data. Statistical Methods and Applications, 25, 163--189.
-
-  
 List of TODOs:
 ==============
-  TODO: check plots
+  - TODO: test all ``def _*():`` (optional functions)
 
-@Author:      Massimo Pierini
-@Institution: Università degli Studi di Brescia
-@Affiliation: Analytics and Data Science for Economics and Management
-@Date:        2024
-@Credit:      Domenico Piccolo, Rosaria Simone
-@Contacts:    cub@maxpierini.it
+Credits
+==============
+    :Author:      Massimo Pierini
+    :Date:        2024-26
+    :Credits:     Domenico Piccolo, Rosaria Simone
+    :Contacts:    cub@maxpierini.it
+
+Classes and Functions
+=====================
 """
-# pylint: disable=locally-disabled, multiple-statements, fixme, line-too-long, invalid-name, too-many-arguments, too-many-locals, too-many-statements
 #import pickle
 import datetime as dt
 import numpy as np
@@ -69,9 +52,20 @@ from .smry import CUBres, CUBsample
 ###################################################################
 
 def pdz_to_p123(pi, delta, zeta):
-    """
-    pi1, pi2, pi3 from
-    pi, delta, zeta
+    r"""Alternative parametrization of a CUBSH2 model from the canonical one.
+
+    :math:`\pi_1=(1-\delta)\pi`, :math:`\pi_2=(1-\delta)(1-\pi)` and
+    :math:`\pi_3=\delta\zeta`; the fourth weight is
+    :math:`\pi_4=\delta(1-\zeta)=1-\pi_1-\pi_2-\pi_3`.
+
+    :param pi: uncertainty parameter :math:`\pi`
+    :type pi: float or array
+    :param delta: weight of the shelter component :math:`\delta`
+    :type delta: float or array
+    :param zeta: weight of the first shelter choice within the shelter component :math:`\zeta`
+    :type zeta: float or array
+    :return: a tuple :math:`(\pi_1, \pi_2, \pi_3)`
+    :rtype: tuple of float (or of arrays)
     """
     pi1 = (1-delta)*pi
     pi2 = (1-delta)*(1-pi)
@@ -79,9 +73,19 @@ def pdz_to_p123(pi, delta, zeta):
     return pi1, pi2, pi3
 
 def p123_to_pdz(pi1, pi2, pi3):
-    """
-    pi, delta, zeta from
-    pi1, pi2, pi3
+    r"""Canonical parametrization of a CUBSH2 model from the alternative one.
+
+    :math:`\pi=\pi_1/(\pi_1+\pi_2)`, :math:`\delta=1-\pi_1-\pi_2` and
+    :math:`\zeta=\pi_3/\delta`.
+
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float or array
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float or array
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float or array
+    :return: a tuple :math:`(\pi, \delta, \zeta)`
+    :rtype: tuple of float (or of arrays)
     """
     pi = pi1/(pi1+pi2)
     delta = 1 - pi1 - pi2
@@ -89,8 +93,33 @@ def p123_to_pdz(pi1, pi2, pi3):
     return pi, delta, zeta
 
 def pmf(m, sh1, sh2, pi1, pi2, pi3, xi):
-    """
-    PMF of CUBSH2 model with pi1, pi2
+    r"""Probability distribution of a specified CUBSH2 model,
+    using alternative parametrization :math:`(\pi_1, \pi_2, \pi_3)`.
+
+    :math:`\Pr(R = r | \pmb\theta) = \pi_1 b_r(\xi) + \pi_2/m + \pi_3 D_r^{(c_1)} + \pi_4 D_r^{(c_2)},\; r=1 \ldots m`
+
+    with :math:`\pi_4=1-\pi_1-\pi_2-\pi_3`, :math:`b_r(\xi)` the shifted Binomial
+    probabilities and :math:`D_r^{(c)}` the degenerate distribution at :math:`c`.
+    In canonical parametrization (see :func:`pdz_to_p123`)
+
+    :math:`\Pr(R = r | \pmb\theta) = \delta\left[\zeta D_r^{(c_1)} + (1-\zeta) D_r^{(c_2)}\right] + (1-\delta)\left[\pi b_r(\xi) + \frac{1-\pi}{m}\right]`
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :return: the probability distribution
+    :rtype: array
     """
     R = choices(m)
     D1 = (R==sh1).astype(int)
@@ -101,15 +130,82 @@ def pmf(m, sh1, sh2, pi1, pi2, pi3, xi):
     return p
 
 def prob(m, sh1, sh2, pi1, pi2, pi3, xi, r):
+    r"""Probability of a single ordinal response of a specified CUBSH2 model,
+    using alternative parametrization :math:`(\pi_1, \pi_2, \pi_3)`.
+
+    :math:`\Pr(R = r | \pmb\theta)`
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :param r: ordinal response :math:`r \in [1,m]`
+    :type r: int
+    :return: the probability of the response
+    :rtype: float
+    """
     p = pmf(m, sh1, sh2, pi1, pi2, pi3, xi)
     return p[r-1]
 
 def cmf(m, sh1, sh2, pi1, pi2, pi3, xi):
+    r"""Cumulative probability of a specified CUBSH2 model,
+    using alternative parametrization :math:`(\pi_1, \pi_2, \pi_3)`.
+
+    :math:`\Pr(R \leq r | \pmb\theta),\; r=1 \ldots m`
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :return: the cumulative probability distribution
+    :rtype: array
+    """
     return pmf(m, sh1, sh2, pi1, pi2, pi3, xi).cumsum()
 
 def mean(m, sh1, sh2, pi1, pi2, pi3, xi):
-    """
-    mean of CUBSH2 model
+    r"""Expected value of a specified CUBSH2 model,
+    using alternative parametrization :math:`(\pi_1, \pi_2, \pi_3)`.
+
+    :math:`\mathbb{E}(R) = \delta\left[\zeta c_1 + (1-\zeta) c_2\right] + (1-\delta)\mu`
+
+    where :math:`\mu` is the expected value of the CUB component.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :return: the expected value of the model
+    :rtype: float
     """
     pi, delta, zeta = p123_to_pdz(pi1,pi2,pi3)
     mu = cub.mean(m, pi, xi)
@@ -131,9 +227,8 @@ def var(m, sh1, sh2, pi1, pi2, pi3, xi):
 
     where :math:`\mu` and :math:`\sigma^2` are the mean and variance of the CUB
     component and :math:`\mu_S=\zeta c_1+(1-\zeta)c_2` is the mean of the shelter
-    component. Unlike the previous expression :math:`(1-\delta)^2\sigma^2`, the
-    variance can be larger than :math:`\sigma^2` (for instance with shelter
-    choices at the extremes of the scale).
+    component. The variance can be larger than :math:`\sigma^2`, for instance with
+    shelter choices at the extremes of the scale.
 
     :param m: number of ordinal categories
     :type m: int
@@ -189,14 +284,14 @@ def std(m, sh1, sh2, pi1, pi2, pi3, xi):
     return s                                       # standard deviation
 
 #TODO: skew
-def skew(pi, xi):
+def _skew(pi, xi):
     """
     skewness normalized eta index
     """
     return None #pi*(1/2-xi)
 
 #TODO: test mean_diff
-def mean_diff(m, sh1, sh2, pi1, pi2, pi3, xi):
+def _mean_diff(m, sh1, sh2, pi1, pi2, pi3, xi):
     R = choices(m)
     S = choices(m)
     mu = 0
@@ -206,7 +301,7 @@ def mean_diff(m, sh1, sh2, pi1, pi2, pi3, xi):
     return mu
 
 #TODO: test median
-def median(m, sh1, sh2, pi1, pi2, pi3, xi):
+def _median(m, sh1, sh2, pi1, pi2, pi3, xi):
     R = choices(m)
     cp = cmf(m, sh1, sh2, pi1, pi2, pi3, xi)
     M = R[cp>.5][0]
@@ -215,18 +310,42 @@ def median(m, sh1, sh2, pi1, pi2, pi3, xi):
     return M
 
 #TODO: test gini
-def gini(m, sh1, sh2, pi1, pi2, pi3, xi):
+def _gini(m, sh1, sh2, pi1, pi2, pi3, xi):
     ssum = 0
     for r in choices(m):
         ssum += prob(m, sh1, sh2, pi1, pi2, pi3, xi, r)**2
     return m*(1-ssum)/(m-1)
 
 #TODO: test laakso
-def laakso(m, sh1, sh2, pi1, pi2, pi3, xi):
-    g = gini(m, sh1, sh2, pi1, pi2, pi3, xi)
+def _laakso(m, sh1, sh2, pi1, pi2, pi3, xi):
+    g = _gini(m, sh1, sh2, pi1, pi2, pi3, xi)
     return g/(m - (m-1)*g)
 
 def loglik(m, sh1, sh2, pi1, pi2, pi3, xi, f):
+    r"""Log-likelihood of a CUBSH2 model
+
+    Compute the log-likelihood of a CUBSH2 model, using alternative parametrization
+    :math:`(\pi_1, \pi_2, \pi_3)`, for the given absolute frequency distribution.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :param f: Vector of the absolute frequency distribution
+    :type f: array
+    :return: the log-likehood value
+    :rtype: float
+    """
     L = pmf(m=m, sh1=sh1, sh2=sh2,
         pi1=pi1, pi2=pi2, pi3=pi3, xi=xi)
     #TODO: check log invalid value from mle
@@ -234,9 +353,33 @@ def loglik(m, sh1, sh2, pi1, pi2, pi3, xi, f):
     return l
 
 def varcov(m, sh1, sh2, pi1, pi2, pi3, xi, n):
-    """
-    compute asymptotic variance-covariance
-    of CUBSH2 parameters estimators
+    r"""Variance-covariance matrix for CUBSH2 models,
+    using alternative parametrization :math:`(\pi_1, \pi_2, \pi_3)`.
+
+    Compute the asymptotic variance-covariance matrix of the estimates of
+    :math:`(\pi_1, \pi_2, \pi_3, \xi)` as the inverse of the expected information
+    matrix for grouped data (Rao's formula). The standard errors of
+    :math:`(\pi, \xi, \delta, \zeta)` and of :math:`\pi_4` are then obtained in
+    :func:`mle` with the delta method.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :param n: number of ordinal responses
+    :type n: int
+    :return: the :math:`4 \times 4` variance-covariance matrix (``nan`` if the information matrix is not positive definite)
+    :rtype: numpy ndarray
     """
     R = choices(m)
     #f = freq(sample=sa)
@@ -465,7 +608,7 @@ def draw(m, sh1, sh2, pi, xi, delta, zeta,
     r"""Draw a random sample from a CUBSH2 model, parametrization :math:`(\pi,\xi,\delta,\zeta)`.
 
     Converts the parameters with :func:`pdz_to_p123` and calls :func:`draw2`
-    (same convention as ``cubsh.draw``, which is the function called by ``gem.draw``).
+    (same convention as ``cubsh.draw``).
 
     :param m: number of ordinal categories, greater than 5
     :type m: int
@@ -530,7 +673,10 @@ def mle(sample, m, sh1, sh2,
     :type tol: float, optional
     :param ass_pars: assumed parameters (dict with keys pi1, pi2, pi3, xi), defaults to None
     :type ass_pars: dict, optional
-    :return: an instance of ``CUBresCUBSH2``
+    :return: an instance of ``CUBresCUBSH2`` (see the Class for details)
+    :rtype: object
+    :raises InvalidCategoriesError: if :math:`m \leq 5`
+    :raises ValueError: if a shelter choice is outside :math:`[1,m]` or if :math:`c_1=c_2`
     """
     check_shelters(m, sh1, sh2)                    # validate m and the shelter choices
 
@@ -720,8 +866,33 @@ def mle(sample, m, sh1, sh2,
 def varcov_pixi(n, m,
     sh1, sh2, pi1, pi2, pi3, xi,
     debug=False):
-    """
-    Variance-covariance of (pi,xi) estimated parameters
+    r"""Variance-covariance matrix of the estimates of :math:`(\pi, \xi)` of a CUBSH2 model.
+
+    Inverse of the :math:`(\pi, \xi)` block of the expected information matrix,
+    that is, with :math:`\delta` and :math:`\zeta` treated as known. Used by
+    ``CUBresCUBSH2.plot_confell()`` to draw the confidence ellipse in the
+    parameter space.
+
+    :param n: number of ordinal responses
+    :type n: int
+    :param m: number of ordinal categories
+    :type m: int
+    :param sh1: first shelter choice :math:`c_1 \in [1,m]`
+    :type sh1: int
+    :param sh2: second shelter choice :math:`c_2 \in [1,m]`, :math:`c_2 \neq c_1`
+    :type sh2: int
+    :param pi1: weight of the shifted Binomial component :math:`\pi_1`
+    :type pi1: float
+    :param pi2: weight of the discrete Uniform component :math:`\pi_2`
+    :type pi2: float
+    :param pi3: weight of the first shelter choice :math:`\pi_3`
+    :type pi3: float
+    :param xi: feeling parameter :math:`\xi`
+    :type xi: float
+    :param debug: if True, print the standard errors of :math:`\pi` and :math:`\xi`, defaults to False
+    :type debug: bool, optional
+    :return: the :math:`2 \times 2` variance-covariance matrix (``nan`` if the information matrix is not positive definite)
+    :rtype: numpy ndarray
     """
     R = choices(m=m)
     br = probbit(m=m, xi=xi)
@@ -757,12 +928,30 @@ def varcov_pixi(n, m,
     return varmat
 
 class CUBresCUBSH2(CUBres):
+    r"""Object returned by ``.mle()`` function.
+    See `here <cubmods.html#cubmods.smry.CUBres>`__ the Base for details.
+    """
 
     def plot_ordinal(self,
         figsize=(7, 5),
         ax=None, kind="bar",
         saveas=None, fig=None
         ):
+        r"""Plots relative frequencies of observed sample, estimated probability distribution and,
+        if provided, probability distribution of a known model.
+
+        :param figsize: tuple of ``(length, height)`` for the figure (useful only if ``ax`` is None)
+        :type figsize: tuple of float
+        :param ax: matplotlib axis, if None a new figure will be created, defaults to None
+        :type ax: matplolib ax, optional
+        :param kind: choose a barplot (``'bar'`` default) of a scatterplot (``'scatter'``)
+        :type kind: str
+        :param saveas: if provided, name of the file to save the plot
+        :type saveas: str
+        :param fig: not used (the figure is created when ``ax`` is None)
+        :type fig: matplotlib figure, optional
+        :return: a tuple ``(fig, ax)``; ``fig`` is None if ``ax`` was provided
+        """
         if ax is None:
             fig, ax = plt.subplots(
                 figsize=figsize
@@ -857,6 +1046,29 @@ class CUBresCUBSH2(CUBres):
         debug=False,
         cubdisp=True
         ):
+        r"""Plots the estimated parameter values :math:`(1-\pi, 1-\xi)` in the parameter space and,
+        if requested, the confidence ellipse and the estimates of the nested CUB and CUBSH models.
+
+        :param figsize: tuple of ``(length, height)`` for the figure (useful only if ``ax`` is None)
+        :type figsize: tuple of float
+        :param ci: level :math:`(1-\alpha/2)` for the confidence ellipse
+        :type ci: float
+        :param equal: if True, the axes have equal scale, defaults to True
+        :type equal: bool
+        :param magnified: if False, the axes cover the whole unit square, defaults to False
+        :type magnified: bool
+        :param ax: matplotlib axis, if None a new figure will be created, defaults to None
+        :type ax: matplolib ax, optional
+        :param saveas: if provided, name of the file to save the plot
+        :type saveas: str
+        :param confell: if True, draw the confidence ellipse of :math:`(\pi, \xi)` (see :func:`varcov_pixi`), defaults to False
+        :type confell: bool
+        :param debug: not used, defaults to False
+        :type debug: bool
+        :param cubdisp: if True (and ``magnified`` is False), add the estimates of the CUB model and of the CUBSH models with shelter :math:`c_1` or :math:`c_2`, defaults to True
+        :type cubdisp: bool
+        :return: a tuple ``(fig, ax)``; ``fig`` is None if ``ax`` was provided
+        """
         if ax is None:
             fig, ax = plt.subplots(
                 figsize=figsize
@@ -946,8 +1158,8 @@ class CUBresCUBSH2(CUBres):
                     m=self.m, sh=self.sh[shi],
                     df=self.df, formula=self.formula
                 )
-                cubshpi = cubshest.estimates[0]
-                cubshxi = cubshest.estimates[1]
+                cubshpi = cubshest.estimates[3]   # pi of the CUBSH model (estimates: pi1, pi2, xi, pi, xi, delta)
+                cubshxi = cubshest.estimates[4]   # xi of the CUBSH model
                 ax.plot(1-cubshpi, 1-cubshxi,
                     "s", ms=9, alpha=.75,
                     mfc="none", color=f"C{shi+3}",
@@ -1010,8 +1222,7 @@ class CUBresCUBSH2(CUBres):
 
         Three panels: observed and fitted distributions, estimate of
         :math:`(1-\pi, 1-\xi)` in the parameter space with the nested CUB and
-        CUBSH estimates, and the same panel magnified. The option ``test3``,
-        which called the removed method ``plot3d``, is no longer available.
+        CUBSH estimates, and the same panel magnified.
 
         :param ci: level of the confidence ellipse, defaults to .95
         :type ci: float, optional
