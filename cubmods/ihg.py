@@ -202,7 +202,8 @@ def mle(m, sample,
         method="L-BFGS-B",
     )
     theta = opt.x
-    infmat = approx_hess([theta0], effe,
+    # information matrix at the ML estimate, not at the starting value theta0
+    infmat = approx_hess(theta, effe,
         args=(m, f))
     #varmat = np.ndarray(shape=(opt.size,opt.size))
     varmat = np.nan

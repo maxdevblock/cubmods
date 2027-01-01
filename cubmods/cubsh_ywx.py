@@ -350,7 +350,8 @@ def varcov(sample, m, sh, Y, W, X,
     CC = hadprod(XX, vCC)
     
     di = pii*(1-pii)*(1-2*pii)*(1-deltai)*(bri-1/m)*vvi
-    gi = pii*(1-deltai)*bri*(mi**2-(m-1)*xii)*(1-xii)*vvi
+    # second derivative w.r.t. gamma: (1-xii) multiplies only (m-1)*xii (Iannario & Piccolo, JSM 2012, App. B)
+    gi = pii*(1-deltai)*bri*(mi**2-(m-1)*xii*(1-xii))*vvi
     li = deltai*(1-2*deltai)*(D-probi)*vvi
     ei = pii*(1-pii)*(1-deltai)*bri*mi*vvi
     fi = (-pii)*(1-pii)*deltai*(1-deltai)*(bri-1/m)*vvi

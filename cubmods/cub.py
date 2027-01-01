@@ -437,7 +437,11 @@ def mle(sample, m, df, formula,
     n = sample.size
 
     # initialize (pi, xi)
-    pi, xi = init_theta(f, m)
+    # pi, xi = init_theta(f, m) # previous
+    # grid of alternative starting points, over the whole parameter space
+    grid = [(p, x) for p in np.linspace(.05, .95, 10) for x in np.linspace(.001, .999, 26)]
+    # start the EM algorithm from the point with the highest log-likelihood
+    pi, xi = max([(pi, xi), *grid], key=lambda t: loglik(m, t[0], t[1], f))
     # compute loglikelihood
     l = loglik(m, pi, xi, f)
 

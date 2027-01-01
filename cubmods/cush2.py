@@ -152,13 +152,15 @@ def varcov(m, n, d1, d2, fc1, fc2):
     :rtype: numpy ndarray
     """
     I11 = n*(
-        fc2*(m-1)**2 / (1-d1+d2*(m-1))**2 +
-        fc1          / (1-d2+d1*(m-1))**2 +
+        # shelter c1 carries delta1: factor (m-1)**2 on fc1
+        fc1*(m-1)**2 / (1-d2+d1*(m-1))**2 +
+        fc2          / (1-d1+d2*(m-1))**2 +
         (1-fc1-fc2)  / (1-d1-d2)**2
         )
     I22 = n*(
-        fc1*(m-1)**2 / (1-d2+d1*(m-1))**2 +
-        fc2          / (1-d1+d2*(m-1))**2 +
+        # shelter c2 carries delta2: factor (m-1)**2 on fc2
+        fc2*(m-1)**2 / (1-d1+d2*(m-1))**2 +
+        fc1          / (1-d2+d1*(m-1))**2 +
         (1-fc1-fc2)  / (1-d1-d2)**2
     )
     I12 = n*(

@@ -81,7 +81,8 @@ def pmfi(m, beta, gamma, alpha, Y, W, Z):
     n = W.shape[0]
     pi = logis(Y, beta)
     xi = logis(W, gamma)
-    phi = logis(Z, alpha)
+    # log link: phi = exp(Z*alpha), written as in loglik(), Qdue(), varcov() and mle()
+    phi = 1/(-1+1/logis(Z, alpha))
     p = np.ndarray(shape=(n, m))
     for i in range(n):
         pBe = betar(m=m, xi=xi[i],
@@ -611,7 +612,7 @@ def varcov(m, sample, beta, gamma, alpha,
        
 def mle(m, sample, Y, W, Z, df, formula,
     ass_pars=None,
-    maxiter=1000, tol=1e-2):
+    maxiter=1000, tol=1e-4): # stricter tolerance: with previous 1e-2 the EM algorithm can stop before convergence
     r"""Main function for CUBE models with covariates.
 
     Function to estimate and validate a CUBE model with 

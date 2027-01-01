@@ -256,7 +256,8 @@ def mean_delta(m, sh, pi, xi, delta):
     :rtype: float
     """
     mu = cub.mean(m, pi, xi)
-    mi = mu + delta*(mu-sh)
+    # mixture of the shelter (weight delta) and of the CUB (weight 1-delta)
+    mi = delta*sh + (1-delta)*mu
     return mi
 
 def var_delta(m, pi, xi, delta):
