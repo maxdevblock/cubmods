@@ -11,8 +11,8 @@ build-backend = "hatchling.build"
 name = "cubmods"
 # Versione dinamica disattivata: la versione è scritta qui sotto
 #dynamic = ["version"]
-# Versione della prossima release (era 0.0.3)
-version = "0.0.4"
+# Versione della prossima release
+version = "0.0.5"
 # Descrizione di una riga mostrata nei risultati di ricerca di PyPI
 description = 'CUB models for ordinal responses.'
 # File usato come pagina descrittiva su PyPI
@@ -76,7 +76,7 @@ Source = "https://github.com/maxdevblock/cubmods"
 # Configurazione di bumpver, lo strumento che aggiorna il numero di versione
 [tool.bumpver]
 # Versione attuale: allineata a quella del progetto (era rimasta a 0.0.1)
-current_version = "0.0.4"
+current_version = "0.0.5"
 # Formato del numero di versione
 version_pattern = "MAJOR.MINOR.PATCH"
 # Messaggio del commit creato da bumpver
@@ -94,3 +94,7 @@ push            = false
 "pyproject.toml" = ['current_version = "{version}"', 'version = "{version}"']
 # Nel pacchetto: la variabile __version__
 "cubmods/__init__.py" = ["{version}"]
+# Contenuto del pacchetto sorgente (sdist) caricato su PyPI
+[tool.hatch.build.targets.sdist]
+# Esclusi: bozze e prove dei modelli non pubblicati, documentazione già compilata
+exclude = ["/docs/drafts", "/docs/build", "/tests/cubsh2*.py", "/tests/multicubsh2.py"]

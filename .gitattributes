@@ -1,0 +1,5 @@
+# not included in the source archives of the releases (GitHub, Zenodo)
+/docs/drafts export-ignore
+/tests/cubsh2.py export-ignore
+/tests/cubsh2ywxu.py export-ignore
+/tests/multicubsh2.py export-ignore
