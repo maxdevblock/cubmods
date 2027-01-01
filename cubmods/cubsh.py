@@ -260,12 +260,14 @@ def mean_delta(m, sh, pi, xi, delta):
     mi = delta*sh + (1-delta)*mu
     return mi
 
-def var_delta(m, pi, xi, delta):
+def var_delta(m, sh, pi, xi, delta):
     r"""Variance of a specified CUBSH model,
     using canonic parametrization :math:`(\pi, \delta)`.
 
     :param m: number of ordinal categories
     :type m: int
+    :param sh: Category corresponding to the shelter choice :math:`[1,m]`
+    :type sh: int
     :param pi: uncertainty parameter :math:`\pi`
     :type pi: float
     :param delta: shelter choice parameter :math:`\delta`
@@ -275,15 +277,20 @@ def var_delta(m, pi, xi, delta):
     :return: the variance of the model
     :rtype: float
     """
-    v = ((1-delta)**2)*cub.var(m, pi, xi)
+    # expected value of the CUB component
+    mu = cub.mean(m, pi, xi)
+    # variance within the CUB component, plus variance between the CUB and the shelter
+    v = (1-delta)*cub.var(m, pi, xi) + delta*(1-delta)*(sh-mu)**2
     return v
 
-def std_delta(m, pi, xi, delta):
-    r"""Standard deviation of a specified CUB model,
+def std_delta(m, sh, pi, xi, delta):
+    r"""Standard deviation of a specified CUBSH model,
     using canonic parametrization :math:`(\pi, \delta)`.
 
     :param m: number of ordinal categories
     :type m: int
+    :param sh: Category corresponding to the shelter choice :math:`[1,m]`
+    :type sh: int
     :param pi: uncertainty parameter :math:`\pi`
     :type pi: float
     :param delta: shelter choice parameter :math:`\delta`
@@ -293,7 +300,8 @@ def std_delta(m, pi, xi, delta):
     :return: the standard deviation of the model
     :rtype: float
     """
-    s = np.sqrt(var_delta(m, pi, xi, delta))
+    # square root of the variance, which depends on the shelter category
+    s = np.sqrt(var_delta(m, sh, pi, xi, delta))
     return s
 
 #TODO: skew

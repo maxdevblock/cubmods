@@ -437,7 +437,7 @@ def mle(sample, m, df, formula,
     n = sample.size
 
     # initialize (pi, xi)
-    # pi, xi = init_theta(f, m) # previous
+    pi, xi = init_theta(f, m) # preliminary estimators, kept as one of the starting points
     # grid of alternative starting points, over the whole parameter space
     grid = [(p, x) for p in np.linspace(.05, .95, 10) for x in np.linspace(.001, .999, 26)]
     # start the EM algorithm from the point with the highest log-likelihood

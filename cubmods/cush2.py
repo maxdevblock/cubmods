@@ -233,11 +233,12 @@ def mle(sample, m, c1, c2,
     ])
     loglikuni = luni(m=m, n=n)
     logliksat = lsat(n=n, f=f)
-    l = loglik(sample=sample, m=m,
-        c1=c1, c2=c2)
+    # probabilities at the reported estimates (delta1 and delta2 may have been set to .01)
+    theoric = pmf(m, c1, c2, d1, d2)
+    # log-likelihood at the reported estimates, so that l, AIC and BIC match them
+    l = np.sum(f*np.log(theoric))
     AIC = aic(l=l, p=2)
     BIC = bic(l=l, p=2, n=n)
-    theoric = pmf(m, c1, c2, d1, d2)
     diss = dissimilarity(f/n, theoric)
     muloglik = l/n
     dev = 2*(logliksat-l)
