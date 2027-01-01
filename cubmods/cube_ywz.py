@@ -34,6 +34,7 @@ import datetime as dt
 import numpy as np
 #import pandas as pd
 from scipy.optimize import minimize
+from scipy.special import binom, expit
 import scipy.stats as sps
 import matplotlib.pyplot as plt
 from .cube import (
@@ -49,6 +50,26 @@ from .general import (
     #lsatcov
 )
 from .smry import CUBres, CUBsample
+
+def phi_link(Z, alpha):
+    r"""Overdispersion parameters of a CUBE model with covariates.
+
+    Compute :math:`\phi_i = \exp(\pmb z_i \pmb \alpha)` for each observation (log link). The linear
+    predictor is bounded between -30 and 30: beyond these values the Beta-Binomial distribution does
+    not change in practice, while the exponential could overflow and give undefined probabilities.
+
+    :param Z: dataframe of covariates for explaining the overdispersion
+    :type Z: pandas dataframe
+    :param alpha: array :math:`\pmb \alpha` of parameters for the overdispersion, whose length equals 
+        ``Z.columns.size+1`` to include an intercept term in the model (first entry)
+    :type alpha: array of float
+    :return: the overdispersion parameter of each observation
+    :rtype: array of float
+    """
+    # linear predictor of each observation
+    eta = np.asarray(addones(Z), dtype=float) @ np.asarray(alpha, dtype=float)
+    # log link, bounded to avoid overflow
+    return np.exp(np.clip(eta, -30, 30))
 
 def pmfi(m, beta, gamma, alpha, Y, W, Z):
     r"""Probability distribution for each subject of a specified CUBE model 
@@ -81,8 +102,7 @@ def pmfi(m, beta, gamma, alpha, Y, W, Z):
     n = W.shape[0]
     pi = logis(Y, beta)
     xi = logis(W, gamma)
-    # log link: phi = exp(Z*alpha), written as in loglik(), Qdue(), varcov() and mle()
-    phi = 1/(-1+1/logis(Z, alpha))
+    phi = phi_link(Z, alpha)
     p = np.ndarray(shape=(n, m))
     for i in range(n):
         pBe = betar(m=m, xi=xi[i],
@@ -306,7 +326,7 @@ def loglik(m, sample, Y, W, Z,
     """
     pi = logis(Y, beta)
     xi = logis(W, gamma)
-    phi = 1/(-1+1/logis(Z, alpha))
+    phi = phi_link(Z, alpha)
     b = betabinomial(m=m, sample=sample,
         xi=xi, phi=phi)
     p = pi*(b-1/m)+1/m
@@ -379,6 +399,94 @@ def Qdue(pars, tauno, sample, W, Z, m):
     r = -np.sum(tauno*np.log(betabin))
     return r
 
+def standardize(A):
+    r"""Standardize the covariates of a component.
+
+    Each covariate is centred on its mean and divided by its standard deviation, and a unitary
+    vector is added as first column. Covariates on comparable scales make the optimization
+    algorithm stable. Auxiliary function of ``mle()``.
+
+    :param A: dataframe of covariates
+    :type A: pandas dataframe
+    :return: a tuple with the standardized matrix (including the unitary vector) and the matrix
+        :math:`\pmb T` such that :math:`\pmb T \pmb b` are the coefficients on the original scale,
+        where :math:`\pmb b` are the coefficients on the standardized scale
+    :rtype: tuple of ndarrays
+    """
+    # covariates with a unitary vector in the first column
+    AA = np.asarray(addones(A), dtype=float)
+    # means of the covariates
+    mu = AA[:,1:].mean(axis=0)
+    # standard deviations of the covariates
+    sd = AA[:,1:].std(axis=0)
+    # a constant covariate is only centred
+    sd[sd==0] = 1
+    # from standardized to original coefficients: the slopes are divided by sd
+    T = np.diag(np.concatenate(([1.], 1/sd)))
+    # the constant term absorbs the means
+    T[0,1:] = -mu/sd
+    return AA @ T, T
+
+def effe(pars, m, sample, YY, WW, ZZ):
+    r"""Auxiliary function for the log-likelihood estimation of CUBE models with covariates.
+
+    Compute the opposite of the average log-likelihood function of a CUBE model with covariates for
+    feeling, uncertainty and overdispersion, and its exact gradient. Auxiliary function of ``mle()``
+    for the optimization algorithm.
+
+    The Beta-Binomial probabilities are computed for all the observations at once, as sums of logarithms:
+    they are defined also for :math:`\phi \to 0`, when the Beta-Binomial tends to the shifted Binomial.
+
+    :param pars: array of parameters, with :math:`\pmb \beta`, :math:`\pmb \gamma` and :math:`\pmb \alpha`
+        one after the other
+    :type pars: array of float
+    :param m: number of ordinal categories
+    :type m: int
+    :param sample: array of ordinal responses
+    :type sample: array of int
+    :param YY: covariates for the uncertainty component, with a unitary vector in the first column
+    :type YY: ndarray
+    :param WW: covariates for the feeling component, with a unitary vector in the first column
+    :type WW: ndarray
+    :param ZZ: covariates for the overdispersion, with a unitary vector in the first column
+    :type ZZ: ndarray
+    :return: a tuple with the opposite of the average log-likelihood and its gradient
+    :rtype: tuple (float, array of float)
+    """
+    # number of parameters of the first two components
+    p = YY.shape[1]
+    q = WW.shape[1]
+    # uncertainty parameter of each observation
+    pi = expit(YY @ pars[:p])
+    # feeling parameter of each observation, strictly between 0 and 1
+    xi = np.clip(expit(WW @ pars[p:p+q]), 1e-10, 1-1e-10)
+    # overdispersion parameter of each observation (log link), bounded to avoid overflow
+    phi = np.exp(np.clip(ZZ @ pars[p+q:], -30, 30))
+    # index of the products of the Beta-Binomial, as a column vector
+    k = np.arange(m-1).reshape(-1, 1)
+    # terms that enter the two products at the numerator
+    in1 = k < sample-1
+    in2 = k < m-sample
+    # terms of the two products at the numerator and of the product at the denominator
+    t1 = 1-xi + k*phi
+    t2 = xi + k*phi
+    t3 = 1 + k*phi
+    # Beta-Binomial probability of each observation
+    b = binom(m-1, sample-1) * np.exp(
+        (in1*np.log(t1) + in2*np.log(t2) - np.log(t3)).sum(axis=0))
+    # derivatives of its logarithm with respect to xi and phi
+    dxi = (in2/t2 - in1/t1).sum(axis=0)
+    dphi = (in1*k/t1 + in2*k/t2 - k/t3).sum(axis=0)
+    # CUBE probability of each observation
+    pr = pi*(b-1/m) + 1/m
+    # gradient of the log-likelihood (chain rule with the logit and log links)
+    grad = np.concatenate((
+        YY.T @ (pi*(1-pi)*(b-1/m)/pr),
+        WW.T @ (pi*b*dxi*xi*(1-xi)/pr),
+        ZZ.T @ (pi*b*dphi*phi/pr)
+    ))
+    return -np.mean(np.log(pr)), -grad/sample.size
+
 def auxmat(m, xi, phi, a,b,c,d,e):
     r"""Auxiliary matrix.
 
@@ -440,7 +548,7 @@ def varcov(m, sample, beta, gamma, alpha,
     #npars = beta.size+gamma.size+alpha.size
     pi = logis(Y, beta)
     xi = logis(W, gamma)
-    phi = 1/(1/logis(Z, alpha)-1)
+    phi = phi_link(Z, alpha)
     pBe = betabinomial(m=m, sample=sample,
         xi=xi, phi=phi)
     probi = pi*(pBe-1/m)+1/m
@@ -610,13 +718,17 @@ def varcov(m, sample, beta, gamma, alpha,
         varmat = np.linalg.inv(matinf)
     return varmat
        
-def mle(m, sample, Y, W, Z, df, formula,
+def _mle(m, sample, Y, W, Z, df, formula,
     ass_pars=None,
     maxiter=1000, tol=1e-4): # stricter tolerance: with previous 1e-2 the EM algorithm can stop before convergence
-    r"""Main function for CUBE models with covariates.
+    r"""Previous version of ``mle()`` for CUBE models with covariates, based on the E-M algorithm.
 
     Function to estimate and validate a CUBE model with 
     explicative covariates for all the three parameters.
+
+    It is kept only as a fallback and it is not called by the package. It is slower than ``mle()`` and
+    it can stop far from the maximum, with very large estimates of :math:`\pmb \alpha`, when the
+    overdispersion tends to zero for some observations.
 
     :param m: number of ordinal categories
     :type m: int
@@ -709,6 +821,166 @@ def mle(m, sample, Y, W, Z, df, formula,
         #else:
         #    lold = l
         niter += 1
+    varmat = varcov(m, sample, beta, gamma, alpha,
+    Y, W, Z)
+    stderrs = np.sqrt(np.diag(varmat))
+    estimates = np.concatenate((
+        beta, gamma, alpha
+    ))
+    est_names = np.concatenate((
+        ["constant"],
+        [x for x in Y.columns],
+        ["constant"],
+        [x for x in W.columns],
+        ["constant"],
+        [x for x in Z.columns],
+    ))
+    e_types = np.concatenate((
+        ["Uncertainty"],
+        [None for _ in range(p)],
+        ["Feeling"],
+        [None for _ in range(q)],
+        ["Overdispersion"],
+        [None for _ in range(v)]
+    ))
+    wald = estimates/stderrs
+    pval = 2*(sps.norm().sf(abs(wald)))
+    muloglik = l/n
+    #logliksat = lsat(f=f, n=n)
+    #logliksatcov = lsatcov(
+    #        sample=sample,
+    #        covars=[Y,W,Z]
+    #    )
+    loglikuni = luni(m=m, n=n)
+    AIC = aic(l=l, p=estimates.size)
+    BIC = bic(l=l, p=estimates.size, n=n)
+    theoric = pmf(m, beta, gamma,
+        alpha, Y, W, Z)
+    diss = dissimilarity(f/n, theoric)
+    #dev = 2*(logliksat-l)
+    end = dt.datetime.now()
+    
+    return CUBresCUBEYWZ(
+        model="CUBE(YWZ)",
+        m=m, sample=sample, n=n,
+        niter=niter, maxiter=maxiter,
+        tol=tol, f=f,
+        estimates=estimates,
+        est_names=est_names,
+        e_types=e_types,
+        stderrs=stderrs,
+        varmat=varmat,
+        wald=wald, pval=pval,
+        AIC=AIC, BIC=BIC,
+        loglike=l, muloglik=muloglik,
+        #logliksat=logliksat,
+        #logliksatcov=logliksatcov,
+        loglikuni=loglikuni,
+        #dev=dev,
+        theoric=theoric, diss=diss,
+        seconds=(end-start).total_seconds(),
+        time_exe=start,
+        ass_pars=ass_pars,
+        df=df, formula=formula
+    )
+
+def mle(m, sample, Y, W, Z, df, formula,
+    ass_pars=None,
+    maxiter=1000, tol=1e-5):
+    r"""Main function for CUBE models with covariates.
+
+    Function to estimate and validate a CUBE model with 
+    explicative covariates for all the three parameters.
+
+    The log-likelihood is maximized directly with the BFGS algorithm and its exact gradient
+    (see :func:`effe`), on standardized covariates. The algorithm starts from the preliminary
+    estimates of :func:`init_theta` and from three more points, with constant overdispersion
+    equal to 0.02, 0.1 and 0.4; the solution with the highest log-likelihood is kept.
+
+    :param m: number of ordinal categories
+    :type m: int
+    :param sample: array of ordinal responses
+    :type sample: array of int
+    :param Y: dataframe of covariates for explaining the uncertainty component
+    :type Y: pandas dataframe
+    :param W: dataframe of covariates for explaining the feeling component
+    :type W: pandas dataframe
+    :param Z: dataframe of covariates for explaining the overdispersion
+    :type Z: pandas dataframe
+    :param df: original DataFrame
+    :type df: DataFrame
+    :param formula: the formula used
+    :type formula: str
+    :param ass_pars: dictionary of hypothesized parameters, defaults to None
+    :type ass_pars: dictionary, optional
+    :param maxiter: maximum number of iterations allowed for running the optimization algorithm
+    :type maxiter: int
+    :param tol: tolerance on the gradient of the average log-likelihood
+    :type tol: float
+    :return: an instance of ``CUBresCUBEYWZ`` (see the Class for details)
+    :rtype: object
+    """
+    start = dt.datetime.now()
+    f = freq(m=m, sample=sample)
+    n = sample.size
+    Y = Y.astype(float)
+    W = W.astype(float)
+    Z = Z.astype(float)
+    p = colsof(Y)
+    q = colsof(W)
+    v = colsof(Z)
+
+    # standardized covariates, with the matrices that map the coefficients back
+    YS, TY = standardize(Y)
+    WS, TW = standardize(W)
+    ZS, TZ = standardize(Z)
+    # preliminary estimates, on the original scale of the covariates
+    beta, gamma, alpha = init_theta(
+        m=m, sample=sample, W=W, p=p, v=v)
+    # preliminary estimates, on the standardized scale
+    pars0 = np.concatenate((
+        np.linalg.solve(TY, beta),
+        np.linalg.solve(TW, gamma),
+        np.linalg.solve(TZ, alpha)
+    ))
+    # list of the starting points
+    starts = [pars0]
+    # three more starting points, with constant overdispersion
+    for phi0 in (.02, .1, .4):
+        pars = pars0.copy()
+        # no effect of the covariates on the uncertainty
+        pars[1:p+1] = 0
+        # no effect of the covariates on the overdispersion
+        pars[p+q+2:] = 0
+        # constant overdispersion, on the log scale
+        pars[p+q+2] = np.log(phi0)
+        starts.append(pars)
+    # ordinal responses as a numpy array of integers
+    sam = np.asarray(sample).astype(int)
+    # direct maximization of the log-likelihood from each starting point
+    optims = [
+        minimize(
+            effe, x0=pars,
+            args=(m, sam, YS, WS, ZS),
+            # effe() returns the function and its exact gradient
+            jac=True,
+            method="BFGS",
+            options={"gtol":tol, "maxiter":maxiter}
+        ) for pars in starts
+    ]
+    # solution with the highest log-likelihood
+    optim = min(optims, key=lambda o: o.fun)
+    # number of iterations of the best solution
+    niter = optim.nit
+    # estimates on the original scale of the covariates
+    beta = TY @ optim.x[:p+1]
+    gamma = TW @ optim.x[p+1:p+q+2]
+    alpha = TZ @ optim.x[p+q+2:]
+    # log-likelihood at the final estimates
+    l = loglik(m=m, sample=sample,
+        Y=Y, W=W, Z=Z,
+        beta=beta, gamma=gamma,
+        alpha=alpha)
     varmat = varcov(m, sample, beta, gamma, alpha,
     Y, W, Z)
     stderrs = np.sqrt(np.diag(varmat))
