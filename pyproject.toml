@@ -12,7 +12,7 @@ name = "cubmods"
 # Versione dinamica disattivata: la versione è scritta qui sotto
 #dynamic = ["version"]
 # Versione della prossima release
-version = "0.0.5"
+version = "0.0.6"
 # Descrizione di una riga mostrata nei risultati di ricerca di PyPI
 description = 'CUB models for ordinal responses.'
 # File usato come pagina descrittiva su PyPI
@@ -76,7 +76,7 @@ Source = "https://github.com/maxdevblock/cubmods"
 # Configurazione di bumpver, lo strumento che aggiorna il numero di versione
 [tool.bumpver]
 # Versione attuale: allineata a quella del progetto (era rimasta a 0.0.1)
-current_version = "0.0.5"
+current_version = "0.0.6"
 # Formato del numero di versione
 version_pattern = "MAJOR.MINOR.PATCH"
 # Messaggio del commit creato da bumpver

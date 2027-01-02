@@ -162,7 +162,7 @@ def multi(ords, ms=None,
         est = estimate(
             formula=f"{cname}~{comps}",
             model=model,
-            df=ords,
+            df=ords[[cname]],  # only this sample: NaNs of the other ones must not remove its rows
             sh=sh,
             m=ms[i]
         )

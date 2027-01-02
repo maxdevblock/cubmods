@@ -494,6 +494,10 @@ def init_theta(f, m, sh):
     Computes preliminary parameter estimates of a CUBSH model without covariates for given ordinal
     responses. These preliminary estimators are used within the package code to start the E-M algorithm.
 
+    The log-likelihood is computed on a grid of values of :math:`(\pi, \xi, \delta)` and the best point
+    is returned. The log-likelihood of a CUBSH model can have more than one maximum: starting from 
+    the best point of the grid, the E-M algorithm is unlikely to stop at a local one.
+
     :param f: array of the absolute frequencies of given ordinal responses
     :type f: array of int
     :param m: number of ordinal categories
@@ -502,13 +506,26 @@ def init_theta(f, m, sh):
     :type sh: int
     :return: a tuple of :math:`(\pi_1^{(0)}, \pi_2^{(0)}, \xi^{(0)})`
     """
-    pi1, xi = cub.init_theta(f, m)
-    fc = f[sh-1]/f.sum()
-    #print("fc", fc)
-    deltamax = (m*fc-1)/(m-1)
-    delta = np.max([.01, deltamax])
-    pi2 = np.max([.01, 1-delta-pi1])
-    return pi1, pi2, xi
+    # grid of values of xi, close to the boundaries too
+    xis = np.concatenate(([.01], np.arange(.05, 1, .05), [.99]))
+    # shifted Binomial distribution for each xi (one row for each value)
+    bb = np.array([probbit(m=m, xi=x) for x in xis])
+    # grid of values of pi and delta
+    pis = np.arange(.05, 1, .1)
+    deltas = np.array([.01, .05, .1, .2, .3, .4, .5, .7])
+    # all the combinations of pi, delta and position of xi, as vectors
+    pi, delta, ix = (a.ravel() for a in np.meshgrid(
+        pis, deltas, np.arange(xis.size), indexing="ij"))
+    # alternative parametrization, used by the E-M algorithm
+    pi1 = (1-delta)*pi
+    pi2 = (1-delta)*(1-pi)
+    # probability distribution for each combination (one row for each combination)
+    p = pi1[:,None]*bb[ix] + pi2[:,None]/m
+    # shelter effect
+    p[:,sh-1] += delta
+    # combination with the highest log-likelihood
+    best = np.argmax(np.log(p) @ np.asarray(f))
+    return pi1[best], pi2[best], xis[ix[best]]
 
 def plot_simplex(pi1pi2list, ax=None, fname=None):
     r"""Plot simplex of parameters of a CUBSH model.
